@@ -12,7 +12,7 @@ use symbolic::symcache::{
 };
 
 use crate::interface::{PointerAddress, VariableValue};
-use crate::memory::MemoryAccess;
+use crate::memory::{MemoryAccess, MemoryAccessExt, MemoryView};
 use crate::symbolication::native::variables::AddrOrValue;
 
 /// The absolute depth limit for type traversal.
@@ -238,33 +238,57 @@ impl TypeFormatter<'_> {
         Some(result)
     }
 
-    /// Formats the NUL-terminated string at `addr`, if `pointee_type` is a single-byte character
-    /// type.
+    /// Formats the NUL-terminated string at `addr`, if `pointee_type` is a character type.
     ///
-    /// Returns `None` if `pointee_type` is not a single-byte character type, or if the memory at
-    /// `addr` is not a valid UTF-8 string.
+    /// Returns `None` if `pointee_type` is not a character type, or if the memory at `addr` is not
+    /// a valid string.
     fn format_c_string(&self, addr: u64, pointee_type: &Type<'_>) -> Option<JsonValue> {
-        /// The maximum number of bytes read for a NUL-terminated string.
+        /// The maximum number of characters read for a NUL-terminated string.
         ///
-        /// This value was chosen arbitrarily. A string without a NUL terminator in the bytes read
-        /// is reported as truncated.
-        const MAX_BYTES: usize = 512;
+        /// This value was chosen arbitrarily. A string without a NUL terminator in the characters
+        /// read is reported as truncated.
+        const MAX_UNITS: usize = 512;
 
-        let Type::Primitive(pointee_type) = pointee_type else {
-            return None;
+        let string = match self.char_width(pointee_type)? {
+            CharWidth::U8 => {
+                CStringValue::parse_utf8(self.memory.get_memory_up_to(addr, MAX_UNITS)?)
+            }
+            CharWidth::U32 => {
+                CStringValue::parse_utf32(self.memory.get_values_up_to(addr, MAX_UNITS)?)
+            }
         };
 
-        let pointee_is_char = matches!(pointee_type.size(), Size::Bytes(1) | Size::Bits(8))
-            && matches!(
-                pointee_type.encoding(),
-                Some(PrimitiveTypeEncoding::SignedChar | PrimitiveTypeEncoding::UnsignedChar)
-            );
-        if !pointee_is_char {
-            return None;
+        string.map(JsonValue::from)
+    }
+
+    /// Returns the width of `ty` if it is a character type, following typedefs.
+    ///
+    /// DWARF encodes `wchar_t` as a plain integer, so it is detected by name: a base type in C++,
+    /// a typedef in C.
+    fn char_width(&self, ty: &Type<'_>) -> Option<CharWidth> {
+        /// The maximum number of typedefs followed to reach the character type.
+        const MAX_TYPEDEFS: usize = 4;
+
+        let mut ty = ty.clone();
+        let mut is_wchar = false;
+        for _ in 0..=MAX_TYPEDEFS {
+            match ty {
+                Type::Primitive(ty) => {
+                    return if is_wchar || ty.name() == Some("wchar_t") {
+                        CharWidth::wide(ty.size())
+                    } else {
+                        is_char(&ty).then_some(CharWidth::U8)
+                    };
+                }
+                Type::TypeDef(typedef) => {
+                    is_wchar |= typedef.name() == "wchar_t";
+                    ty = self.cache.lookup_type(typedef.ty())?;
+                }
+                _ => return None,
+            }
         }
 
-        let bytes = self.memory.get_memory_up_to(addr, MAX_BYTES)?;
-        CStringValue::parse(bytes).map(JsonValue::from)
+        None
     }
 
     /// Reads the address stored in the pointer `ty` located at `value`.
@@ -288,6 +312,15 @@ fn dereferenceable(addr: u64) -> Option<u64> {
     // the minidump crate.
 
     (addr >= FIRST_PAGE).then_some(addr)
+}
+
+/// Returns whether `ty` is a single-byte character type.
+fn is_char(ty: &PrimitiveType<'_>) -> bool {
+    matches!(ty.size(), Size::Bytes(1) | Size::Bits(8))
+        && matches!(
+            ty.encoding(),
+            Some(PrimitiveTypeEncoding::SignedChar | PrimitiveTypeEncoding::UnsignedChar)
+        )
 }
 
 /// Returns the name of a type.
@@ -327,21 +360,40 @@ fn pointer_name(base_name: &str, pointer_qualifiers: &[Qualifiers]) -> String {
     iter::once(Cow::Borrowed(base_name)).chain(levels).collect()
 }
 
-/// A UTF-8 string read from memory up to its NUL terminator.
+/// The width of the characters in a NUL-terminated string.
+#[derive(Clone, Copy)]
+enum CharWidth {
+    /// `char`, UTF-8.
+    U8,
+    /// 4-byte `wchar_t`, UTF-32.
+    U32,
+}
+
+impl CharWidth {
+    /// Returns the width of a `wchar_t` of the given size.
+    fn wide(size: Size) -> Option<Self> {
+        match size {
+            Size::Bytes(4) | Size::Bits(32) => Some(Self::U32),
+            _ => None,
+        }
+    }
+}
+
+/// A string read from memory up to its NUL terminator.
 #[derive(Debug, PartialEq)]
 struct CStringValue<'a> {
-    inner: &'a str,
-    /// Whether the bytes read contain no NUL terminator.
+    inner: Cow<'a, str>,
+    /// Whether the characters read contain no NUL terminator.
     truncated: bool,
 }
 
 impl<'a> CStringValue<'a> {
-    /// Parses a string from `bytes`, which start at the string's address.
+    /// Parses a UTF-8 string from `bytes`, which start at the string's address.
     ///
     /// Returns `None` if the bytes before the NUL terminator are not entirely valid UTF-8. If
     /// `bytes` contains no NUL terminator, we attempt to parse the bytes as UTF-8, ignoring any
     /// truncated multibyte character at the end, and indicate the string as truncated.
-    fn parse(bytes: &'a [u8]) -> Option<Self> {
+    fn parse_utf8(bytes: &'a [u8]) -> Option<Self> {
         let end = bytes.iter().position(|&b| b == 0).unwrap_or(bytes.len());
         let truncated = end == bytes.len();
 
@@ -354,7 +406,27 @@ impl<'a> CStringValue<'a> {
             Err(_) => return None,
         };
 
-        Some(Self { inner, truncated })
+        Some(Self {
+            inner: inner.into(),
+            truncated,
+        })
+    }
+
+    /// Parses a UTF-32 string from `units`, which start at the string's address.
+    ///
+    /// Returns `None` if a unit before the NUL terminator is not a Unicode scalar value.
+    fn parse_utf32(units: MemoryView<'_, u32>) -> Option<Self> {
+        let end = units.iter().position(|unit| unit == 0);
+        let inner = units
+            .iter()
+            .take(end.unwrap_or(usize::MAX))
+            .map(char::from_u32)
+            .collect::<Option<String>>()?;
+
+        Some(Self {
+            inner: inner.into(),
+            truncated: end.is_none(),
+        })
     }
 }
 
@@ -410,6 +482,14 @@ impl From<UnknownBytes<'_>> for JsonValue {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::memory::{Endian, SliceMemory};
+
+    /// Parses `units` with [`CStringValue::parse_utf32`].
+    fn parse_utf32(units: &[u32]) -> Option<CStringValue<'static>> {
+        let bytes: Vec<u8> = units.iter().flat_map(|unit| unit.to_le_bytes()).collect();
+        let memory = SliceMemory::new(&bytes, Endian::Little);
+        CStringValue::parse_utf32(memory.get_values_up_to(0, units.len())?)
+    }
 
     #[test]
     fn test_pointer_name_qualifiers() {
@@ -424,9 +504,9 @@ mod tests {
     #[test]
     fn test_c_string_terminated() {
         assert_eq!(
-            CStringValue::parse(b"hello\0wo"),
+            CStringValue::parse_utf8(b"hello\0wo"),
             Some(CStringValue {
-                inner: "hello",
+                inner: "hello".into(),
                 truncated: false,
             })
         );
@@ -434,19 +514,38 @@ mod tests {
 
     #[test]
     fn test_c_string_invalid_utf8() {
-        assert_eq!(CStringValue::parse(b"ab\xffcd\0"), None);
+        assert_eq!(CStringValue::parse_utf8(b"ab\xffcd\0"), None);
     }
 
     #[test]
     fn test_c_string_incomplete_character() {
         // An incomplete character is only dropped from a truncated string.
-        assert_eq!(CStringValue::parse(b"ab\xc3\0"), None);
+        assert_eq!(CStringValue::parse_utf8(b"ab\xc3\0"), None);
         assert_eq!(
-            CStringValue::parse(b"ab\xe2\x82"),
+            CStringValue::parse_utf8(b"ab\xe2\x82"),
             Some(CStringValue {
-                inner: "ab",
+                inner: "ab".into(),
                 truncated: true,
             })
         );
+    }
+
+    #[test]
+    fn test_utf32_string() {
+        assert_eq!(
+            parse_utf32(&[0x61, 0x1f600, 0, 0x62]),
+            Some(CStringValue {
+                inner: "a😀".into(),
+                truncated: false,
+            })
+        );
+        assert_eq!(
+            parse_utf32(&[0x61, 0x62]),
+            Some(CStringValue {
+                inner: "ab".into(),
+                truncated: true,
+            })
+        );
+        assert_eq!(parse_utf32(&[0x61, 0xd83d, 0]), None);
     }
 }

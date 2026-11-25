@@ -72,6 +72,20 @@ pub trait MemoryAccessExt: MemoryAccess {
             .filter(|bytes| bytes.len() == size)
     }
 
+    /// Returns up to `max_count` values of type `T` starting at `addr`.
+    ///
+    /// Returns fewer values than `max_count` when the memory region containing `addr` ends before
+    /// `max_count` values.
+    fn get_values_up_to<T: EndianBytes>(
+        &self,
+        addr: u64,
+        max_count: usize,
+    ) -> Option<MemoryView<'_, T>> {
+        let size = std::mem::size_of::<T::Bytes>();
+        let bytes = self.get_memory_up_to(addr, max_count.saturating_mul(size))?;
+        Some(MemoryView::new(bytes, self.endian()))
+    }
+
     /// Helper which accesses the memory of a dump and converts the memory to the specified type.
     fn get_value_at_address<T>(&self, addr: u64) -> Option<T>
     where
@@ -87,3 +101,97 @@ pub trait MemoryAccessExt: MemoryAccess {
 }
 
 impl<T: MemoryAccess + ?Sized> MemoryAccessExt for T {}
+
+/// An integer type that can be read from memory in a given byte order.
+pub trait EndianBytes: Copy {
+    /// The bytes of a value, `[u8; size_of::<Self>()]`.
+    type Bytes: Copy;
+
+    /// Splits `bytes` into the bytes of whole values, dropping trailing bytes that do not fill a
+    /// value.
+    fn chunks(bytes: &[u8]) -> &[Self::Bytes];
+
+    /// Converts `bytes`, stored in `endian` byte order, into a value.
+    fn from_bytes(bytes: Self::Bytes, endian: Endian) -> Self;
+}
+
+macro_rules! impl_endian_bytes {
+    ($($ty:ty => $size:literal),*) => {$(
+        impl EndianBytes for $ty {
+            type Bytes = [u8; $size];
+
+            fn chunks(bytes: &[u8]) -> &[Self::Bytes] {
+                bytes.as_chunks().0
+            }
+
+            fn from_bytes(bytes: Self::Bytes, endian: Endian) -> Self {
+                match endian {
+                    Endian::Little => Self::from_le_bytes(bytes),
+                    Endian::Big => Self::from_be_bytes(bytes),
+                }
+            }
+        }
+    )*};
+}
+
+impl_endian_bytes!(u32 => 4);
+
+/// A view of memory as a sequence of `T` values.
+pub struct MemoryView<'a, T: EndianBytes> {
+    units: &'a [T::Bytes],
+    endian: Endian,
+}
+
+impl<'a, T: EndianBytes> MemoryView<'a, T> {
+    /// Creates a view of `bytes`, which are stored in `endian` byte order.
+    ///
+    /// Trailing bytes that do not fill a whole `T` are not part of the view.
+    fn new(bytes: &'a [u8], endian: Endian) -> Self {
+        Self {
+            units: T::chunks(bytes),
+            endian,
+        }
+    }
+
+    /// Returns an iterator over the values in the view.
+    pub fn iter(&self) -> impl Iterator<Item = T> + 'a {
+        let endian = self.endian;
+        self.units
+            .iter()
+            .map(move |&bytes| T::from_bytes(bytes, endian))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_get_values_up_to_little_endian() {
+        let memory = SliceMemory::new(&[0x12, 0x34, 0x56, 0x78], Endian::Little);
+        let values: MemoryView<u32> = memory.get_values_up_to(0, 1).unwrap();
+        assert_eq!(values.iter().collect::<Vec<_>>(), [0x78563412]);
+    }
+
+    #[test]
+    fn test_get_values_up_to_big_endian() {
+        let memory = SliceMemory::new(&[0x12, 0x34, 0x56, 0x78], Endian::Big);
+        let values: MemoryView<u32> = memory.get_values_up_to(0, 1).unwrap();
+        assert_eq!(values.iter().collect::<Vec<_>>(), [0x12345678]);
+    }
+
+    #[test]
+    fn test_get_values_up_to_counts_values() {
+        let memory = SliceMemory::new(&[1, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0], Endian::Little);
+        let values: MemoryView<u32> = memory.get_values_up_to(0, 2).unwrap();
+        assert_eq!(values.iter().collect::<Vec<_>>(), [1, 2]);
+    }
+
+    #[test]
+    fn test_get_values_up_to_drops_partial_value() {
+        // The memory region ends one byte into the second value.
+        let memory = SliceMemory::new(&[1, 0, 0, 0, 2, 0], Endian::Little);
+        let values: MemoryView<u32> = memory.get_values_up_to(0, 4).unwrap();
+        assert_eq!(values.iter().collect::<Vec<_>>(), [1]);
+    }
+}
