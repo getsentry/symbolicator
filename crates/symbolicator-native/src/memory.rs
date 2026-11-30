@@ -77,8 +77,8 @@ pub trait MemoryAccessExt: MemoryAccess {
     /// Returns fewer values than `max_count` when the memory region containing `addr` ends before
     /// `max_count` values.
     ///
-    /// Returns an empty view when no whole value can be read at `addr`: `addr` is not in the
-    /// dump's memory, the region containing `addr` ends before one whole value, or `max_count` is
+    /// Returns an empty view when no whole value can be read at `addr`: the memory at `addr` is
+    /// not readable, the region containing `addr` ends before one whole value, or `max_count` is
     /// 0.
     fn get_values_up_to<T: EndianBytes>(&self, addr: u64, max_count: usize) -> MemoryView<'_, T> {
         let size = std::mem::size_of::<T::Bytes>();

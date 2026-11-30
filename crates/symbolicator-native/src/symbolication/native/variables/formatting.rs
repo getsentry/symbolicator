@@ -243,9 +243,9 @@ impl TypeFormatter<'_> {
     /// Returns `None` if `pointee_type` is not a character type, or if the memory at `addr` is not
     /// a valid string.
     fn format_c_string(&self, addr: u64, pointee_type: &Type<'_>) -> Option<JsonValue> {
-        /// The maximum number of characters read for a NUL-terminated string.
+        /// The maximum number of code units read for a NUL-terminated string.
         ///
-        /// This value was chosen arbitrarily. A string without a NUL terminator in the characters
+        /// This value was chosen arbitrarily. A string without a NUL terminator in the code units
         /// read is reported as truncated.
         const MAX_UNITS: usize = 512;
 
@@ -263,14 +263,14 @@ impl TypeFormatter<'_> {
 
     /// Returns the width of `ty` if it is a character type, following typedefs.
     ///
-    /// DWARF encodes `wchar_t` as a plain integer, so it is detected by name: a base type in C++,
-    /// a typedef in C.
+    /// `wchar_t` is detected by name, either the name of the primitive type or of a typedef
+    /// followed to reach it, because DWARF encodes it as a plain integer.
     fn char_width(&self, ty: &Type<'_>) -> Option<CharWidth> {
         /// Returns the width of `ty`, following at most `depth` typedefs.
         ///
-        /// `is_wchar` is `true` once a typedef named `wchar_t` has been followed. The typedef can
-        /// point at another typedef rather than at the integer type, such as `__darwin_wchar_t`
-        /// on macOS and `___wchar_t` on FreeBSD.
+        /// `is_wchar` is `true` once a typedef named `wchar_t` has been followed. Some platform
+        /// headers point that typedef at another typedef rather than at the integer type, such as
+        /// `__darwin_wchar_t` on macOS and `___wchar_t` on FreeBSD.
         fn width(
             cache: &SymCache<'_>,
             ty: &Type<'_>,
@@ -374,22 +374,22 @@ fn pointer_name(base_name: &str, pointer_qualifiers: &[Qualifiers]) -> String {
 /// The width of the characters in a NUL-terminated string.
 #[derive(Clone, Copy)]
 enum CharWidth {
-    /// `char`, UTF-8.
+    /// A 1-byte character type, UTF-8.
     U8,
     /// 4-byte `wchar_t`, UTF-32.
     U32,
 }
 
-/// A string read from memory up to its NUL terminator.
+/// A string parsed from code units up to the first NUL terminator.
 #[derive(Debug, PartialEq)]
 struct CStringValue<'a> {
     inner: Cow<'a, str>,
-    /// Whether the characters read contain no NUL terminator.
+    /// Whether the code units parsed contain no NUL terminator.
     truncated: bool,
 }
 
 impl<'a> CStringValue<'a> {
-    /// Parses a UTF-8 string from `bytes`, which start at the string's address.
+    /// Parses a UTF-8 string from `bytes`.
     ///
     /// Returns `None` if the bytes before the NUL terminator are not entirely valid UTF-8. If
     /// `bytes` contains no NUL terminator, we attempt to parse the bytes as UTF-8, ignoring any
@@ -413,7 +413,7 @@ impl<'a> CStringValue<'a> {
         })
     }
 
-    /// Parses a UTF-32 string from `units`, which start at the string's address.
+    /// Parses a UTF-32 string from `units`.
     ///
     /// Returns `None` if `units` is empty, or if a unit before the NUL terminator is not a
     /// Unicode scalar value.
