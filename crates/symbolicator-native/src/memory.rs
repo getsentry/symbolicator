@@ -160,6 +160,17 @@ impl<'a, T: EndianBytes> MemoryView<'a, T> {
         self.units.is_empty()
     }
 
+    /// Returns the last value in the view and a view of the values before it, or `None` if the
+    /// view is empty.
+    pub fn split_last(&self) -> Option<(T, Self)> {
+        let (&last, rest) = self.units.split_last()?;
+        let rest = Self {
+            units: rest,
+            endian: self.endian,
+        };
+        Some((T::from_bytes(last, self.endian), rest))
+    }
+
     /// Returns an iterator over the values in the view.
     pub fn iter(&self) -> impl Iterator<Item = T> + 'a {
         let endian = self.endian;

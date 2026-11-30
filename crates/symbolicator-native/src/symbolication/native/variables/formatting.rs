@@ -421,35 +421,33 @@ impl<'a> CStringValue<'a> {
 
     /// Parses a UTF-16 string from `units`.
     ///
-    /// Returns `None` if `units` is empty, or for invalid UTF-16 before the NUL terminator. Like
-    /// [`Self::parse_utf8`], this ignores an unpaired high surrogate at the end of a truncated
-    /// string.
+    /// Returns `None` if `units` is empty, or if the units before the NUL terminator are not valid
+    /// UTF-16. If `units` contains no NUL terminator and ends with a high surrogate, that surrogate
+    /// is ignored.
     fn parse_utf16(units: MemoryView<'_, u16>) -> Option<Self> {
         if units.is_empty() {
             return None;
         }
 
-        let end = units.iter().position(|unit| unit == 0);
-        let truncated = end.is_none();
+        // A high surrogate at the end of `units` may be the first half of a surrogate pair that
+        // was cut off. If `units` contains a NUL terminator, that surrogate comes after it and is
+        // not parsed either way.
+        let units = match units.split_last() {
+            Some((last, rest)) if (0xd800..0xdc00).contains(&last) => rest,
+            _ => units,
+        };
 
-        let mut chars = char::decode_utf16(units.iter().take(end.unwrap_or(usize::MAX))).peekable();
-        let mut inner = String::new();
-        while let Some(char) = chars.next() {
-            match char {
-                Ok(char) => inner.push(char),
-                // A high surrogate at the end of a truncated string may be the start of a
-                // character that was cut off.
-                Err(error)
-                    if truncated
-                        && chars.peek().is_none()
-                        && (0xd800..0xdc00).contains(&error.unpaired_surrogate()) => {}
-                Err(_) => return None,
-            }
-        }
+        let mut found_nul = false;
+        let inner = char::decode_utf16(units.iter().take_while(|&unit| {
+            found_nul = unit == 0;
+            !found_nul
+        }))
+        .map(Result::ok)
+        .collect::<Option<String>>()?;
 
         Some(Self {
             inner: inner.into(),
-            truncated,
+            truncated: !found_nul,
         })
     }
 
