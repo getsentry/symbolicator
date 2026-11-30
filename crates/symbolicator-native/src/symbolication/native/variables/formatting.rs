@@ -328,6 +328,7 @@ fn pointer_name(base_name: &str, pointer_qualifiers: &[Qualifiers]) -> String {
 }
 
 /// A UTF-8 string read from memory up to its NUL terminator.
+#[derive(Debug, PartialEq)]
 struct CStringValue<'a> {
     inner: &'a str,
     /// Whether the bytes read contain no NUL terminator.
@@ -410,10 +411,6 @@ impl From<UnknownBytes<'_>> for JsonValue {
 mod tests {
     use super::*;
 
-    fn parse(bytes: &[u8]) -> Option<(&str, bool)> {
-        CStringValue::parse(bytes).map(|s| (s.inner, s.truncated))
-    }
-
     #[test]
     fn test_pointer_name_qualifiers() {
         // `const char* const* volatile`: the innermost pointer level comes last in the slice.
@@ -426,18 +423,30 @@ mod tests {
 
     #[test]
     fn test_c_string_terminated() {
-        assert_eq!(parse(b"hello\0wo"), Some(("hello", false)));
+        assert_eq!(
+            CStringValue::parse(b"hello\0wo"),
+            Some(CStringValue {
+                inner: "hello",
+                truncated: false,
+            })
+        );
     }
 
     #[test]
     fn test_c_string_invalid_utf8() {
-        assert_eq!(parse(b"ab\xffcd\0"), None);
+        assert_eq!(CStringValue::parse(b"ab\xffcd\0"), None);
     }
 
     #[test]
     fn test_c_string_incomplete_character() {
         // An incomplete character is only dropped from a truncated string.
-        assert_eq!(parse(b"ab\xc3\0"), None);
-        assert_eq!(parse(b"ab\xe2\x82"), Some(("ab", true)));
+        assert_eq!(CStringValue::parse(b"ab\xc3\0"), None);
+        assert_eq!(
+            CStringValue::parse(b"ab\xe2\x82"),
+            Some(CStringValue {
+                inner: "ab",
+                truncated: true,
+            })
+        );
     }
 }
