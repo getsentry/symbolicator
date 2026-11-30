@@ -269,29 +269,25 @@ impl TypeFormatter<'_> {
         /// The maximum number of typedefs followed to reach the character type.
         const MAX_TYPEDEFS: usize = 4;
 
-        /// Returns the width of `ty`, following at most `depth` typedefs. `is_wchar` is `true`
-        /// once a typedef named `wchar_t` has been followed.
-        fn width(
-            cache: &SymCache<'_>,
-            ty: &Type<'_>,
-            is_wchar: bool,
-            depth: usize,
-        ) -> Option<CharWidth> {
+        /// Returns the width of `ty`, following at most `depth` typedefs.
+        fn width(cache: &SymCache<'_>, ty: &Type<'_>, depth: usize) -> Option<CharWidth> {
             match ty {
-                Type::Primitive(ty) if is_wchar || ty.name() == Some("wchar_t") => {
-                    CharWidth::wide(ty.size())
-                }
+                Type::Primitive(ty) if ty.name() == Some("wchar_t") => wchar_width(ty.size()),
                 Type::Primitive(ty) => is_char(ty).then_some(CharWidth::U8),
+                Type::TypeDef(typedef) if typedef.name() == "wchar_t" => {
+                    match cache.lookup_type(typedef.ty())? {
+                        Type::Primitive(target) => wchar_width(target.size()),
+                        _ => None,
+                    }
+                }
                 Type::TypeDef(typedef) if depth > 0 => {
-                    let target = cache.lookup_type(typedef.ty())?;
-                    let is_wchar = is_wchar || typedef.name() == "wchar_t";
-                    width(cache, &target, is_wchar, depth - 1)
+                    width(cache, &cache.lookup_type(typedef.ty())?, depth - 1)
                 }
                 _ => None,
             }
         }
 
-        width(self.cache, ty, false, MAX_TYPEDEFS)
+        width(self.cache, ty, MAX_TYPEDEFS)
     }
 
     /// Reads the address stored in the pointer `ty` located at `value`.
@@ -324,6 +320,14 @@ fn is_char(ty: &PrimitiveType<'_>) -> bool {
             ty.encoding(),
             Some(PrimitiveTypeEncoding::SignedChar | PrimitiveTypeEncoding::UnsignedChar)
         )
+}
+
+/// Returns the width of a `wchar_t` of the given size.
+fn wchar_width(size: Size) -> Option<CharWidth> {
+    match size {
+        Size::Bytes(4) | Size::Bits(32) => Some(CharWidth::U32),
+        _ => None,
+    }
 }
 
 /// Returns the name of a type.
@@ -372,16 +376,6 @@ enum CharWidth {
     U32,
 }
 
-impl CharWidth {
-    /// Returns the width of a `wchar_t` of the given size.
-    fn wide(size: Size) -> Option<Self> {
-        match size {
-            Size::Bytes(4) | Size::Bits(32) => Some(Self::U32),
-            _ => None,
-        }
-    }
-}
-
 /// A string read from memory up to its NUL terminator.
 #[derive(Debug, PartialEq)]
 struct CStringValue<'a> {
@@ -424,20 +418,18 @@ impl<'a> CStringValue<'a> {
             return None;
         }
 
-        let mut inner = String::new();
-        for unit in units.iter() {
-            if unit == 0 {
-                return Some(Self {
-                    inner: inner.into(),
-                    truncated: false,
-                });
-            }
-            inner.push(char::from_u32(unit)?);
-        }
+        let inner = units
+            .iter()
+            .take_while(|&unit| unit != 0)
+            .map(char::from_u32)
+            .collect::<Option<String>>()?;
+
+        // Each unit is one character, so the string used every unit only if no NUL was found.
+        let truncated = inner.chars().count() == units.len();
 
         Some(Self {
             inner: inner.into(),
-            truncated: true,
+            truncated,
         })
     }
 }

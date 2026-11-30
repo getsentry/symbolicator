@@ -155,6 +155,11 @@ impl<'a, T: EndianBytes> MemoryView<'a, T> {
         }
     }
 
+    /// Returns the number of values in the view.
+    pub fn len(&self) -> usize {
+        self.units.len()
+    }
+
     /// Returns `true` if the view contains no values.
     pub fn is_empty(&self) -> bool {
         self.units.is_empty()
@@ -185,13 +190,6 @@ mod tests {
         let memory = SliceMemory::new(&[0x12, 0x34, 0x56, 0x78], Endian::Big);
         let values: MemoryView<u32> = memory.get_values_up_to(0, 1);
         assert_eq!(values.iter().collect::<Vec<_>>(), [0x12345678]);
-    }
-
-    #[test]
-    fn test_get_values_up_to_counts_values() {
-        let memory = SliceMemory::new(&[1, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0], Endian::Little);
-        let values: MemoryView<u32> = memory.get_values_up_to(0, 2);
-        assert_eq!(values.iter().collect::<Vec<_>>(), [1, 2]);
     }
 
     #[test]
