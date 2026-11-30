@@ -266,9 +266,6 @@ impl TypeFormatter<'_> {
     /// DWARF encodes `wchar_t` as a plain integer, so it is detected by name: a base type in C++,
     /// a typedef in C.
     fn char_width(&self, ty: &Type<'_>) -> Option<CharWidth> {
-        /// The maximum number of typedefs followed to reach the character type.
-        const MAX_TYPEDEFS: usize = 4;
-
         /// Returns the width of `ty`, following at most `depth` typedefs.
         ///
         /// `is_wchar` is `true` once a typedef named `wchar_t` has been followed. The typedef can
@@ -294,7 +291,7 @@ impl TypeFormatter<'_> {
             }
         }
 
-        width(self.cache, ty, false, MAX_TYPEDEFS)
+        width(self.cache, ty, false, self.remaining_depth)
     }
 
     /// Reads the address stored in the pointer `ty` located at `value`.
