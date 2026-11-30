@@ -270,24 +270,31 @@ impl TypeFormatter<'_> {
         const MAX_TYPEDEFS: usize = 4;
 
         /// Returns the width of `ty`, following at most `depth` typedefs.
-        fn width(cache: &SymCache<'_>, ty: &Type<'_>, depth: usize) -> Option<CharWidth> {
+        ///
+        /// `is_wchar` is `true` once a typedef named `wchar_t` has been followed. The typedef can
+        /// point at another typedef rather than at the integer type, such as `__darwin_wchar_t`
+        /// on macOS and `___wchar_t` on FreeBSD.
+        fn width(
+            cache: &SymCache<'_>,
+            ty: &Type<'_>,
+            is_wchar: bool,
+            depth: usize,
+        ) -> Option<CharWidth> {
             match ty {
-                Type::Primitive(ty) if ty.name() == Some("wchar_t") => wchar_width(ty.size()),
-                Type::Primitive(ty) => is_char(ty).then_some(CharWidth::U8),
-                Type::TypeDef(typedef) if typedef.name() == "wchar_t" => {
-                    match cache.lookup_type(typedef.ty())? {
-                        Type::Primitive(target) => wchar_width(target.size()),
-                        _ => None,
-                    }
+                Type::Primitive(ty) if is_wchar || ty.name() == Some("wchar_t") => {
+                    wchar_width(ty.size())
                 }
+                Type::Primitive(ty) => is_char(ty).then_some(CharWidth::U8),
                 Type::TypeDef(typedef) if depth > 0 => {
-                    width(cache, &cache.lookup_type(typedef.ty())?, depth - 1)
+                    let target = cache.lookup_type(typedef.ty())?;
+                    let is_wchar = is_wchar || typedef.name() == "wchar_t";
+                    width(cache, &target, is_wchar, depth - 1)
                 }
                 _ => None,
             }
         }
 
-        width(self.cache, ty, MAX_TYPEDEFS)
+        width(self.cache, ty, false, MAX_TYPEDEFS)
     }
 
     /// Reads the address stored in the pointer `ty` located at `value`.
