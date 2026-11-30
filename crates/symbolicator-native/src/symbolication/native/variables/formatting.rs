@@ -422,18 +422,19 @@ impl<'a> CStringValue<'a> {
             return None;
         }
 
+        let mut found_nul = false;
         let inner = units
             .iter()
-            .take_while(|&unit| unit != 0)
+            .take_while(|&unit| {
+                found_nul = unit == 0;
+                !found_nul
+            })
             .map(char::from_u32)
             .collect::<Option<String>>()?;
 
-        // Each unit is one character, so the string used every unit only if no NUL was found.
-        let truncated = inner.chars().count() == units.len();
-
         Some(Self {
             inner: inner.into(),
-            truncated,
+            truncated: !found_nul,
         })
     }
 }
@@ -539,8 +540,7 @@ mod tests {
     }
 
     #[test]
-    fn test_utf32_string() {
-        assert_eq!(parse_utf32(&[]), None);
+    fn test_utf32_terminated() {
         assert_eq!(
             parse_utf32(&[0x61, 0x1f600, 0, 0x62]),
             Some(CStringValue {
@@ -548,6 +548,10 @@ mod tests {
                 truncated: false,
             })
         );
+    }
+
+    #[test]
+    fn test_utf32_truncated() {
         assert_eq!(
             parse_utf32(&[0x61, 0x62]),
             Some(CStringValue {
@@ -555,6 +559,15 @@ mod tests {
                 truncated: true,
             })
         );
+    }
+
+    #[test]
+    fn test_utf32_invalid() {
         assert_eq!(parse_utf32(&[0x61, 0xd83d, 0]), None);
+    }
+
+    #[test]
+    fn test_utf32_empty() {
+        assert_eq!(parse_utf32(&[]), None);
     }
 }

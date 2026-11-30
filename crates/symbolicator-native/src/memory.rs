@@ -155,11 +155,6 @@ impl<'a, T: EndianBytes> MemoryView<'a, T> {
         }
     }
 
-    /// Returns the number of values in the view.
-    pub fn len(&self) -> usize {
-        self.units.len()
-    }
-
     /// Returns `true` if the view contains no values.
     pub fn is_empty(&self) -> bool {
         self.units.is_empty()
