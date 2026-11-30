@@ -76,6 +76,10 @@ pub trait MemoryAccessExt: MemoryAccess {
     ///
     /// Returns fewer values than `max_count` when the memory region containing `addr` ends before
     /// `max_count` values.
+    ///
+    /// Returns `None` when no whole value can be read at `addr`: `addr` is not in the dump's
+    /// memory, the region containing `addr` ends before one whole value, or `max_count` is 0. A
+    /// returned view is therefore never empty.
     fn get_values_up_to<T: EndianBytes>(
         &self,
         addr: u64,
@@ -83,7 +87,8 @@ pub trait MemoryAccessExt: MemoryAccess {
     ) -> Option<MemoryView<'_, T>> {
         let size = std::mem::size_of::<T::Bytes>();
         let bytes = self.get_memory_up_to(addr, max_count.saturating_mul(size))?;
-        Some(MemoryView::new(bytes, self.endian()))
+        let view = MemoryView::new(bytes, self.endian());
+        (!view.units.is_empty()).then_some(view)
     }
 
     /// Helper which accesses the memory of a dump and converts the memory to the specified type.
@@ -193,5 +198,12 @@ mod tests {
         let memory = SliceMemory::new(&[1, 0, 0, 0, 2, 0], Endian::Little);
         let values: MemoryView<u32> = memory.get_values_up_to(0, 4).unwrap();
         assert_eq!(values.iter().collect::<Vec<_>>(), [1]);
+    }
+
+    #[test]
+    fn test_get_values_up_to_no_whole_value() {
+        // The memory region ends before the first value is complete.
+        let memory = SliceMemory::new(&[1, 0, 0], Endian::Little);
+        assert!(memory.get_values_up_to::<u32>(0, 4).is_none());
     }
 }
