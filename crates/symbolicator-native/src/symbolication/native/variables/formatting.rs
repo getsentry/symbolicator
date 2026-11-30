@@ -253,6 +253,9 @@ impl TypeFormatter<'_> {
             CharWidth::U8 => {
                 CStringValue::parse_utf8(self.memory.get_memory_up_to(addr, MAX_UNITS)?)
             }
+            CharWidth::U16 => {
+                CStringValue::parse_utf16(self.memory.get_values_up_to(addr, MAX_UNITS))
+            }
             CharWidth::U32 => {
                 CStringValue::parse_utf32(self.memory.get_values_up_to(addr, MAX_UNITS))
             }
@@ -329,6 +332,7 @@ fn is_char(ty: &PrimitiveType<'_>) -> bool {
 /// Returns the width of a `wchar_t` of the given size.
 fn wchar_width(size: Size) -> Option<CharWidth> {
     match size {
+        Size::Bytes(2) | Size::Bits(16) => Some(CharWidth::U16),
         Size::Bytes(4) | Size::Bits(32) => Some(CharWidth::U32),
         _ => None,
     }
@@ -376,6 +380,8 @@ fn pointer_name(base_name: &str, pointer_qualifiers: &[Qualifiers]) -> String {
 enum CharWidth {
     /// A 1-byte character type, UTF-8.
     U8,
+    /// 2-byte `wchar_t`, UTF-16.
+    U16,
     /// 4-byte `wchar_t`, UTF-32.
     U32,
 }
@@ -406,6 +412,40 @@ impl<'a> CStringValue<'a> {
             }
             Err(_) => return None,
         };
+
+        Some(Self {
+            inner: inner.into(),
+            truncated,
+        })
+    }
+
+    /// Parses a UTF-16 string from `units`.
+    ///
+    /// Returns `None` if `units` is empty, or for invalid UTF-16 before the NUL terminator. Like
+    /// [`Self::parse_utf8`], this ignores an unpaired high surrogate at the end of a truncated
+    /// string.
+    fn parse_utf16(units: MemoryView<'_, u16>) -> Option<Self> {
+        if units.is_empty() {
+            return None;
+        }
+
+        let end = units.iter().position(|unit| unit == 0);
+        let truncated = end.is_none();
+
+        let mut chars = char::decode_utf16(units.iter().take(end.unwrap_or(usize::MAX))).peekable();
+        let mut inner = String::new();
+        while let Some(char) = chars.next() {
+            match char {
+                Ok(char) => inner.push(char),
+                // A high surrogate at the end of a truncated string may be the start of a
+                // character that was cut off.
+                Err(error)
+                    if truncated
+                        && chars.peek().is_none()
+                        && (0xd800..0xdc00).contains(&error.unpaired_surrogate()) => {}
+                Err(_) => return None,
+            }
+        }
 
         Some(Self {
             inner: inner.into(),
@@ -493,6 +533,13 @@ mod tests {
     use super::*;
     use crate::memory::{Endian, SliceMemory};
 
+    /// Parses `units` with [`CStringValue::parse_utf16`].
+    fn parse_utf16(units: &[u16]) -> Option<CStringValue<'static>> {
+        let bytes: Vec<u8> = units.iter().flat_map(|unit| unit.to_le_bytes()).collect();
+        let memory = SliceMemory::new(&bytes, Endian::Little);
+        CStringValue::parse_utf16(memory.get_values_up_to(0, units.len()))
+    }
+
     /// Parses `units` with [`CStringValue::parse_utf32`].
     fn parse_utf32(units: &[u32]) -> Option<CStringValue<'static>> {
         let bytes: Vec<u8> = units.iter().flat_map(|unit| unit.to_le_bytes()).collect();
@@ -537,6 +584,56 @@ mod tests {
                 truncated: true,
             })
         );
+    }
+
+    #[test]
+    fn test_utf16_terminated() {
+        // "a😀" followed by the NUL terminator and unrelated memory.
+        assert_eq!(
+            parse_utf16(&[0x61, 0xd83d, 0xde00, 0, 0x62]),
+            Some(CStringValue {
+                inner: "a😀".into(),
+                truncated: false,
+            })
+        );
+    }
+
+    #[test]
+    fn test_utf16_truncated() {
+        assert_eq!(
+            parse_utf16(&[0x61, 0x62]),
+            Some(CStringValue {
+                inner: "ab".into(),
+                truncated: true,
+            })
+        );
+    }
+
+    #[test]
+    fn test_utf16_unpaired_surrogate_before_unit() {
+        assert_eq!(parse_utf16(&[0x61, 0xd83d, 0x62, 0]), None);
+    }
+
+    #[test]
+    fn test_utf16_unpaired_surrogate_before_nul() {
+        assert_eq!(parse_utf16(&[0x61, 0xd83d, 0]), None);
+    }
+
+    #[test]
+    fn test_utf16_unpaired_surrogate_at_truncation() {
+        // A high surrogate at the end of a truncated string is dropped.
+        assert_eq!(
+            parse_utf16(&[0x61, 0xd83d]),
+            Some(CStringValue {
+                inner: "a".into(),
+                truncated: true,
+            })
+        );
+    }
+
+    #[test]
+    fn test_utf16_empty() {
+        assert_eq!(parse_utf16(&[]), None);
     }
 
     #[test]
