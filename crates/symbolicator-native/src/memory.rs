@@ -77,18 +77,15 @@ pub trait MemoryAccessExt: MemoryAccess {
     /// Returns fewer values than `max_count` when the memory region containing `addr` ends before
     /// `max_count` values.
     ///
-    /// Returns `None` when no whole value can be read at `addr`: `addr` is not in the dump's
-    /// memory, the region containing `addr` ends before one whole value, or `max_count` is 0. A
-    /// returned view is therefore never empty.
-    fn get_values_up_to<T: EndianBytes>(
-        &self,
-        addr: u64,
-        max_count: usize,
-    ) -> Option<MemoryView<'_, T>> {
+    /// Returns an empty view when no whole value can be read at `addr`: `addr` is not in the
+    /// dump's memory, the region containing `addr` ends before one whole value, or `max_count` is
+    /// 0.
+    fn get_values_up_to<T: EndianBytes>(&self, addr: u64, max_count: usize) -> MemoryView<'_, T> {
         let size = std::mem::size_of::<T::Bytes>();
-        let bytes = self.get_memory_up_to(addr, max_count.saturating_mul(size))?;
-        let view = MemoryView::new(bytes, self.endian());
-        (!view.units.is_empty()).then_some(view)
+        let bytes = self
+            .get_memory_up_to(addr, max_count.saturating_mul(size))
+            .unwrap_or_default();
+        MemoryView::new(bytes, self.endian())
     }
 
     /// Helper which accesses the memory of a dump and converts the memory to the specified type.
@@ -158,6 +155,11 @@ impl<'a, T: EndianBytes> MemoryView<'a, T> {
         }
     }
 
+    /// Returns `true` if the view contains no values.
+    pub fn is_empty(&self) -> bool {
+        self.units.is_empty()
+    }
+
     /// Returns an iterator over the values in the view.
     pub fn iter(&self) -> impl Iterator<Item = T> + 'a {
         let endian = self.endian;
@@ -174,21 +176,21 @@ mod tests {
     #[test]
     fn test_get_values_up_to_little_endian() {
         let memory = SliceMemory::new(&[0x12, 0x34, 0x56, 0x78], Endian::Little);
-        let values: MemoryView<u32> = memory.get_values_up_to(0, 1).unwrap();
+        let values: MemoryView<u32> = memory.get_values_up_to(0, 1);
         assert_eq!(values.iter().collect::<Vec<_>>(), [0x78563412]);
     }
 
     #[test]
     fn test_get_values_up_to_big_endian() {
         let memory = SliceMemory::new(&[0x12, 0x34, 0x56, 0x78], Endian::Big);
-        let values: MemoryView<u32> = memory.get_values_up_to(0, 1).unwrap();
+        let values: MemoryView<u32> = memory.get_values_up_to(0, 1);
         assert_eq!(values.iter().collect::<Vec<_>>(), [0x12345678]);
     }
 
     #[test]
     fn test_get_values_up_to_counts_values() {
         let memory = SliceMemory::new(&[1, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0], Endian::Little);
-        let values: MemoryView<u32> = memory.get_values_up_to(0, 2).unwrap();
+        let values: MemoryView<u32> = memory.get_values_up_to(0, 2);
         assert_eq!(values.iter().collect::<Vec<_>>(), [1, 2]);
     }
 
@@ -196,7 +198,7 @@ mod tests {
     fn test_get_values_up_to_drops_partial_value() {
         // The memory region ends one byte into the second value.
         let memory = SliceMemory::new(&[1, 0, 0, 0, 2, 0], Endian::Little);
-        let values: MemoryView<u32> = memory.get_values_up_to(0, 4).unwrap();
+        let values: MemoryView<u32> = memory.get_values_up_to(0, 4);
         assert_eq!(values.iter().collect::<Vec<_>>(), [1]);
     }
 
@@ -204,6 +206,6 @@ mod tests {
     fn test_get_values_up_to_no_whole_value() {
         // The memory region ends before the first value is complete.
         let memory = SliceMemory::new(&[1, 0, 0], Endian::Little);
-        assert!(memory.get_values_up_to::<u32>(0, 4).is_none());
+        assert!(memory.get_values_up_to::<u32>(0, 4).is_empty());
     }
 }

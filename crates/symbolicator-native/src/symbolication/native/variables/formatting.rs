@@ -254,7 +254,7 @@ impl TypeFormatter<'_> {
                 CStringValue::parse_utf8(self.memory.get_memory_up_to(addr, MAX_UNITS)?)
             }
             CharWidth::U32 => {
-                CStringValue::parse_utf32(self.memory.get_values_up_to(addr, MAX_UNITS)?)
+                CStringValue::parse_utf32(self.memory.get_values_up_to(addr, MAX_UNITS))
             }
         };
 
@@ -269,26 +269,29 @@ impl TypeFormatter<'_> {
         /// The maximum number of typedefs followed to reach the character type.
         const MAX_TYPEDEFS: usize = 4;
 
-        let mut ty = ty.clone();
-        let mut is_wchar = false;
-        for _ in 0..=MAX_TYPEDEFS {
+        /// Returns the width of `ty`, following at most `depth` typedefs. `is_wchar` is `true`
+        /// once a typedef named `wchar_t` has been followed.
+        fn width(
+            cache: &SymCache<'_>,
+            ty: &Type<'_>,
+            is_wchar: bool,
+            depth: usize,
+        ) -> Option<CharWidth> {
             match ty {
-                Type::Primitive(ty) => {
-                    return if is_wchar || ty.name() == Some("wchar_t") {
-                        CharWidth::wide(ty.size())
-                    } else {
-                        is_char(&ty).then_some(CharWidth::U8)
-                    };
+                Type::Primitive(ty) if is_wchar || ty.name() == Some("wchar_t") => {
+                    CharWidth::wide(ty.size())
                 }
-                Type::TypeDef(typedef) => {
-                    is_wchar |= typedef.name() == "wchar_t";
-                    ty = self.cache.lookup_type(typedef.ty())?;
+                Type::Primitive(ty) => is_char(ty).then_some(CharWidth::U8),
+                Type::TypeDef(typedef) if depth > 0 => {
+                    let target = cache.lookup_type(typedef.ty())?;
+                    let is_wchar = is_wchar || typedef.name() == "wchar_t";
+                    width(cache, &target, is_wchar, depth - 1)
                 }
-                _ => return None,
+                _ => None,
             }
         }
 
-        None
+        width(self.cache, ty, false, MAX_TYPEDEFS)
     }
 
     /// Reads the address stored in the pointer `ty` located at `value`.
@@ -414,18 +417,27 @@ impl<'a> CStringValue<'a> {
 
     /// Parses a UTF-32 string from `units`, which start at the string's address.
     ///
-    /// Returns `None` if a unit before the NUL terminator is not a Unicode scalar value.
+    /// Returns `None` if `units` is empty, or if a unit before the NUL terminator is not a
+    /// Unicode scalar value.
     fn parse_utf32(units: MemoryView<'_, u32>) -> Option<Self> {
-        let end = units.iter().position(|unit| unit == 0);
-        let inner = units
-            .iter()
-            .take(end.unwrap_or(usize::MAX))
-            .map(char::from_u32)
-            .collect::<Option<String>>()?;
+        if units.is_empty() {
+            return None;
+        }
+
+        let mut inner = String::new();
+        for unit in units.iter() {
+            if unit == 0 {
+                return Some(Self {
+                    inner: inner.into(),
+                    truncated: false,
+                });
+            }
+            inner.push(char::from_u32(unit)?);
+        }
 
         Some(Self {
             inner: inner.into(),
-            truncated: end.is_none(),
+            truncated: true,
         })
     }
 }
@@ -488,7 +500,7 @@ mod tests {
     fn parse_utf32(units: &[u32]) -> Option<CStringValue<'static>> {
         let bytes: Vec<u8> = units.iter().flat_map(|unit| unit.to_le_bytes()).collect();
         let memory = SliceMemory::new(&bytes, Endian::Little);
-        CStringValue::parse_utf32(memory.get_values_up_to(0, units.len())?)
+        CStringValue::parse_utf32(memory.get_values_up_to(0, units.len()))
     }
 
     #[test]
@@ -532,6 +544,7 @@ mod tests {
 
     #[test]
     fn test_utf32_string() {
+        assert_eq!(parse_utf32(&[]), None);
         assert_eq!(
             parse_utf32(&[0x61, 0x1f600, 0, 0x62]),
             Some(CStringValue {
