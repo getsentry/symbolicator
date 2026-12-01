@@ -2,6 +2,7 @@
 
 use std::borrow::Cow;
 use std::num::NonZeroUsize;
+use std::ops::RangeInclusive;
 use std::{iter, mem, str};
 
 use serde_json::Value as JsonValue;
@@ -425,6 +426,10 @@ impl<'a> CStringValue<'a> {
     /// UTF-16. If `units` contains no NUL terminator and ends with a high surrogate, that surrogate
     /// is ignored.
     fn parse_utf16(units: MemoryView<'_, u16>) -> Option<Self> {
+        /// The high-surrogate code units, as defined by
+        /// [Unicode Standard §3.8, D72](https://www.unicode.org/versions/Unicode16.0.0/core-spec/chapter-3/#G22979).
+        const HIGH_SURROGATES: RangeInclusive<u16> = 0xd800..=0xdbff;
+
         if units.is_empty() {
             return None;
         }
@@ -433,7 +438,7 @@ impl<'a> CStringValue<'a> {
         // was cut off. If `units` contains a NUL terminator, that surrogate comes after it and is
         // not parsed either way.
         let units = match units.split_last() {
-            Some((last, rest)) if (0xd800..0xdc00).contains(&last) => rest,
+            Some((last, rest)) if HIGH_SURROGATES.contains(&last) => rest,
             _ => units,
         };
 
