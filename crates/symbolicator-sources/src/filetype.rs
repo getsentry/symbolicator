@@ -55,6 +55,9 @@ pub enum FileType {
     /// This file maps from C++ source locations to the original C# source location it was transpiled from.
     #[serde(rename = "il2cpp")]
     Il2cpp,
+    /// A source map for a WASM module, used instead of DWARF to build its SymCache.
+    #[serde(rename = "wasmsourcemap")]
+    WasmSourceMap,
     /// A proguard debug file.
     Proguard,
 }
@@ -146,8 +149,23 @@ impl AsRef<str> for FileType {
             FileType::UuidMap => "uuidmap",
             FileType::BcSymbolMap => "bcsymbolmap",
             FileType::Il2cpp => "il2cpp",
+            FileType::WasmSourceMap => "wasmsourcemap",
             FileType::PortablePdb => "portablepdb",
             FileType::Proguard => "proguard",
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wasm_source_map_name() {
+        assert_eq!(FileType::WasmSourceMap.as_ref(), "wasmsourcemap");
+        assert_eq!(
+            serde_json::to_string(&FileType::WasmSourceMap).unwrap(),
+            "\"wasmsourcemap\""
+        );
     }
 }
