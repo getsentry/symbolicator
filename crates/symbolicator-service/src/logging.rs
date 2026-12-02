@@ -6,14 +6,14 @@ use tracing_subscriber::fmt::{MakeWriter, fmt};
 use tracing_subscriber::prelude::*;
 use tracing_subscriber::util::SubscriberInitExt;
 
-/// Captures spans and logs at INFO and above, and events at WARN and above.
+/// Captures spans and logs at INFO and above, and events at ERROR.
 pub fn sentry_layer<S>() -> impl Layer<S>
 where
     S: tracing::Subscriber + for<'a> tracing_subscriber::registry::LookupSpan<'a>,
 {
     SpanLayer::new()
         .with_filter(LevelFilter::INFO)
-        .and_then(ErrorLayer::new().with_filter(LevelFilter::WARN))
+        .and_then(ErrorLayer::new().with_filter(LevelFilter::ERROR))
         .and_then(LogLayer::new().with_filter(LevelFilter::INFO))
 }
 
