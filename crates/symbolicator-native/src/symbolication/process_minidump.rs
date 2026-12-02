@@ -674,7 +674,7 @@ impl SymbolicationActor {
             apply_source_context: true,
             rewrite_first_module,
             frame_order: FrameOrder::CalleeFirst,
-            extract_variables: request.extract_variables,
+            extract_variables,
             memory: Some(Arc::new(minidump)),
             apply_source_server_info,
         };
