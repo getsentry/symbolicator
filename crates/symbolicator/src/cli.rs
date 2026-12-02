@@ -1,7 +1,6 @@
 //! Exposes the command line application.
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 
 use anyhow::{Context, Result};
 use clap::Parser;
@@ -14,6 +13,9 @@ use crate::config::Config;
 use crate::healthcheck;
 use crate::logging;
 use crate::server;
+
+#[cfg(feature = "symbolicator-crash")]
+const CRASH_REPORTER_PROCESS_ENV_VAR: &str = "_SYMBOLICATOR_CRASH_REPORTER_PROCESS";
 
 fn get_crate_version() -> &'static str {
     env!("CARGO_PKG_VERSION")
@@ -69,13 +71,6 @@ enum Command {
     },
 }
 
-impl Command {
-    #[cfg(feature = "symbolicator-crash")]
-    fn requires_crash_reporter(&self) -> bool {
-        matches!(self, Self::Run)
-    }
-}
-
 /// Command line interface parser.
 #[derive(Parser)]
 #[command(
@@ -103,45 +98,9 @@ pub fn execute() -> Result<()> {
     let cli = Cli::parse();
     let config = Config::get(cli.config()).context("failed loading config")?;
 
-    let release = Some(env!("SYMBOLICATOR_RELEASE").into());
-
-    let sentry = sentry::init(sentry::ClientOptions {
-        dsn: config.sentry_dsn.clone(),
-        release,
-        attach_stacktrace: config.logging.enable_backtraces,
-        traces_sampler: Some(Arc::new(move |ctx| {
-            if Some(true) == ctx.sampled() && config.propagate_traces {
-                1.0
-            } else if ctx.operation() != "http.server" {
-                config.traces_sample_rate
-            } else {
-                0.0
-            }
-        })),
-        enable_logs: true,
-        ..Default::default()
-    });
-
     // SAFETY: We are definitely single-threaded right now, so `init_logging`
     // is safe to call.
     unsafe { logging::init_logging(&config) };
-
-    #[cfg(feature = "symbolicator-crash")]
-    {
-        let crash_db = config._crash_db.clone().or_else(|| {
-            config
-                .cache_dir
-                .as_ref()
-                .map(|cache_dir| cache_dir.join(".sentry-native"))
-        });
-
-        if let Some(crash_db) = crash_db
-            && cli.command.requires_crash_reporter()
-            && config.sentry_dsn.is_some()
-        {
-            symbolicator_crash::init(crash_db, (*sentry).clone());
-        }
-    }
 
     // We depend on `rustls` with both the `aws-lc-rs` and
     // `ring` features enabled. This means that `rustls` can't automatically
@@ -152,6 +111,49 @@ pub fn execute() -> Result<()> {
     {
         anyhow::bail!("Failed to initialize crypto provider");
     }
+
+    let mut options = sentry::ClientOptions::new()
+        .release(env!("SYMBOLICATOR_RELEASE"))
+        .attach_stacktrace(config.logging.enable_backtraces)
+        .traces_sampler(move |ctx| {
+            if Some(true) == ctx.sampled() && config.propagate_traces {
+                1.0
+            } else if ctx.operation() != "http.server" {
+                config.traces_sample_rate
+            } else {
+                0.0
+            }
+        });
+    options.dsn = config.sentry_dsn.clone();
+
+    #[cfg(feature = "symbolicator-crash")]
+    let options = if matches!(cli.command, Command::Run)
+        && options.dsn.is_some()
+        && let Some(crash_db) = config._crash_db.clone().or_else(|| {
+            config
+                .cache_dir
+                .as_ref()
+                .map(|cache_dir| cache_dir.join(".sentry-native"))
+        }) {
+        let integration = sentry::integrations::minidump::MinidumpIntegration::new()
+            .crashes_dir(&crash_db)
+            .server_env_var(CRASH_REPORTER_PROCESS_ENV_VAR)
+            .process_name("symbolicator-crash")
+            .flush_timeout(std::time::Duration::from_secs(15))
+            .before_capture(|_, path| tracing::info!("Minidump captured ({})", path.display()));
+
+        if !integration.is_crash_reporter_process() {
+            tracing::info!("Initializing crash handler in {}", crash_db.display());
+        }
+
+        options.add_integration(integration)
+    } else if std::env::var_os(CRASH_REPORTER_PROCESS_ENV_VAR).is_some() {
+        anyhow::bail!("Crash reporter started without crash reporting configured");
+    } else {
+        options
+    };
+
+    let sentry = sentry::init(options);
 
     if let Some(ref statsd) = config.metrics.statsd {
         let mut tags = config.metrics.custom_tags.clone();
