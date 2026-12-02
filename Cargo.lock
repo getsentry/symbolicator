@@ -5019,7 +5019,7 @@ dependencies = [
 [[package]]
 name = "symbolic"
 version = "14.0.0-alpha.5"
-source = "git+https://github.com/getsentry/symbolic.git?rev=1f8c15ec8bc10220651d0581f6c12233cbb18c80#1f8c15ec8bc10220651d0581f6c12233cbb18c80"
+source = "git+https://github.com/getsentry/symbolic.git?rev=288cbaf91d6a787c3c45d614e8b73873cdf68433#288cbaf91d6a787c3c45d614e8b73873cdf68433"
 dependencies = [
  "symbolic-cfi",
  "symbolic-common",
@@ -5034,7 +5034,7 @@ dependencies = [
 [[package]]
 name = "symbolic-cfi"
 version = "14.0.0-alpha.5"
-source = "git+https://github.com/getsentry/symbolic.git?rev=1f8c15ec8bc10220651d0581f6c12233cbb18c80#1f8c15ec8bc10220651d0581f6c12233cbb18c80"
+source = "git+https://github.com/getsentry/symbolic.git?rev=288cbaf91d6a787c3c45d614e8b73873cdf68433#288cbaf91d6a787c3c45d614e8b73873cdf68433"
 dependencies = [
  "symbolic-common",
  "symbolic-debuginfo",
@@ -5044,7 +5044,7 @@ dependencies = [
 [[package]]
 name = "symbolic-common"
 version = "14.0.0-alpha.5"
-source = "git+https://github.com/getsentry/symbolic.git?rev=1f8c15ec8bc10220651d0581f6c12233cbb18c80#1f8c15ec8bc10220651d0581f6c12233cbb18c80"
+source = "git+https://github.com/getsentry/symbolic.git?rev=288cbaf91d6a787c3c45d614e8b73873cdf68433#288cbaf91d6a787c3c45d614e8b73873cdf68433"
 dependencies = [
  "debugid",
  "memmap2",
@@ -5057,7 +5057,7 @@ dependencies = [
 [[package]]
 name = "symbolic-debuginfo"
 version = "14.0.0-alpha.5"
-source = "git+https://github.com/getsentry/symbolic.git?rev=1f8c15ec8bc10220651d0581f6c12233cbb18c80#1f8c15ec8bc10220651d0581f6c12233cbb18c80"
+source = "git+https://github.com/getsentry/symbolic.git?rev=288cbaf91d6a787c3c45d614e8b73873cdf68433#288cbaf91d6a787c3c45d614e8b73873cdf68433"
 dependencies = [
  "bitflags",
  "debugid",
@@ -5080,6 +5080,7 @@ dependencies = [
  "serde",
  "serde_json",
  "smallvec",
+ "sourcemap",
  "srcsrv",
  "symbolic-common",
  "symbolic-ppdb",
@@ -5092,7 +5093,7 @@ dependencies = [
 [[package]]
 name = "symbolic-demangle"
 version = "14.0.0-alpha.5"
-source = "git+https://github.com/getsentry/symbolic.git?rev=1f8c15ec8bc10220651d0581f6c12233cbb18c80#1f8c15ec8bc10220651d0581f6c12233cbb18c80"
+source = "git+https://github.com/getsentry/symbolic.git?rev=288cbaf91d6a787c3c45d614e8b73873cdf68433#288cbaf91d6a787c3c45d614e8b73873cdf68433"
 dependencies = [
  "bitflags",
  "cc",
@@ -5106,7 +5107,7 @@ dependencies = [
 [[package]]
 name = "symbolic-il2cpp"
 version = "14.0.0-alpha.5"
-source = "git+https://github.com/getsentry/symbolic.git?rev=1f8c15ec8bc10220651d0581f6c12233cbb18c80#1f8c15ec8bc10220651d0581f6c12233cbb18c80"
+source = "git+https://github.com/getsentry/symbolic.git?rev=288cbaf91d6a787c3c45d614e8b73873cdf68433#288cbaf91d6a787c3c45d614e8b73873cdf68433"
 dependencies = [
  "indexmap",
  "serde_json",
@@ -5117,7 +5118,7 @@ dependencies = [
 [[package]]
 name = "symbolic-ppdb"
 version = "14.0.0-alpha.5"
-source = "git+https://github.com/getsentry/symbolic.git?rev=1f8c15ec8bc10220651d0581f6c12233cbb18c80#1f8c15ec8bc10220651d0581f6c12233cbb18c80"
+source = "git+https://github.com/getsentry/symbolic.git?rev=288cbaf91d6a787c3c45d614e8b73873cdf68433#288cbaf91d6a787c3c45d614e8b73873cdf68433"
 dependencies = [
  "flate2",
  "indexmap",
@@ -5132,7 +5133,7 @@ dependencies = [
 [[package]]
 name = "symbolic-sourcemapcache"
 version = "14.0.0-alpha.5"
-source = "git+https://github.com/getsentry/symbolic.git?rev=1f8c15ec8bc10220651d0581f6c12233cbb18c80#1f8c15ec8bc10220651d0581f6c12233cbb18c80"
+source = "git+https://github.com/getsentry/symbolic.git?rev=288cbaf91d6a787c3c45d614e8b73873cdf68433#288cbaf91d6a787c3c45d614e8b73873cdf68433"
 dependencies = [
  "itertools",
  "js-source-scopes",
@@ -5146,7 +5147,7 @@ dependencies = [
 [[package]]
 name = "symbolic-symcache"
 version = "14.0.0-alpha.5"
-source = "git+https://github.com/getsentry/symbolic.git?rev=1f8c15ec8bc10220651d0581f6c12233cbb18c80#1f8c15ec8bc10220651d0581f6c12233cbb18c80"
+source = "git+https://github.com/getsentry/symbolic.git?rev=288cbaf91d6a787c3c45d614e8b73873cdf68433#288cbaf91d6a787c3c45d614e8b73873cdf68433"
 dependencies = [
  "hashbrown 0.17.1",
  "indexmap",
