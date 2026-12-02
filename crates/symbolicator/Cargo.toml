@@ -8,7 +8,7 @@ default-run = "symbolicator"
 
 
 [features]
-symbolicator-crash = ["dep:symbolicator-crash"]
+symbolicator-crash = ["sentry/minidump"]
 
 [dependencies]
 anyhow = { workspace = true }
@@ -24,7 +24,6 @@ sentry = { workspace = true, features = ["tower", "tower-http"] }
 serde = { workspace = true }
 serde_json = { workspace = true }
 symbolic = { workspace = true }
-symbolicator-crash = { workspace = true, optional = true }
 symbolicator-js = { workspace = true }
 symbolicator-native = { workspace = true }
 symbolicator-proguard = { workspace = true }

@@ -54,12 +54,9 @@ pub unsafe fn init(config: Config) -> Guard {
 
         guard.sentry = Some(sentry::init((
             dsn,
-            sentry::ClientOptions {
-                release: sentry::release_name!(),
-                traces_sample_rate: 1.0,
-                enable_logs: true,
-                ..Default::default()
-            },
+            sentry::ClientOptions::new()
+                .maybe_release(sentry::release_name!())
+                .traces_sample_rate(1.0),
         )));
     }
 
