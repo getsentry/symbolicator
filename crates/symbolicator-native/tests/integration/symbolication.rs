@@ -1,7 +1,9 @@
 use std::sync::Arc;
 
-use symbolicator_native::interface::AttachmentFile;
+use serde_json::json;
+use symbolicator_native::interface::{AttachmentFile, CompletedSymbolicationResponse};
 use symbolicator_service::types::Scope;
+use symbolicator_sources::SourceConfig;
 
 use crate::{
     assert_snapshot, example_request, fixture, make_symbolication_request, setup_service,
@@ -90,6 +92,59 @@ async fn test_wasm_payload() {
     let response = symbolication.symbolicate(request).await;
 
     assert_snapshot!(response.unwrap());
+}
+
+/// Symbolicates a frame of the `12_c_minimum_with_inline` WASM module, served by a mock Sentry.
+///
+/// The module has no DWARF. The mock Sentry lists the module, and also its source map when
+/// `with_map` is set.
+async fn symbolicate_wasm_sourcemap_frame(with_map: bool) -> CompletedSymbolicationResponse {
+    let (symbolication, _cache_dir) = setup_service(|_| ());
+    let (_srv, source) = symbolicator_test::sentry_server(
+        fixture("sourcemaps/12_c_minimum_with_inline"),
+        move |_url, query| {
+            if query.get("debug_id").map(String::as_str)
+                != Some("3b5ea884-827c-57bd-af43-d4aee910713c")
+            {
+                return json!([]);
+            }
+            let mut files = vec![json!({ "id": "app.wasm", "symbolType": "wasm" })];
+            if with_map {
+                files.push(json!({ "id": "app.wasm.map", "symbolType": "wasmsourcemap" }));
+            }
+            json!(files)
+        },
+    );
+
+    // 0x1d2 is the division of `divide`, inlined into `compute`, at `app.c` line 6.
+    let request = make_symbolication_request(
+        vec![SourceConfig::Sentry(Arc::new(source))],
+        r#"[{
+          "type":"wasm",
+          "debug_id":"3b5ea884-827c-57bd-af43-d4aee910713c"
+        }]"#,
+        r#"[{
+          "frames":[{
+            "instruction_addr":"0x1d2",
+            "addr_mode":"rel:0"
+          }]
+        }]"#,
+    );
+    symbolication.symbolicate(request).await.unwrap()
+}
+
+/// A WASM module without DWARF is symbolicated with the file and line from its source map.
+#[tokio::test]
+async fn test_wasm_sourcemap_payload() {
+    let response = symbolicate_wasm_sourcemap_frame(true).await;
+    assert_snapshot!(response);
+}
+
+/// Without its source map, the same frame has no file or line.
+#[tokio::test]
+async fn test_wasm_sourcemap_payload_without_map() {
+    let response = symbolicate_wasm_sourcemap_frame(false).await;
+    assert_snapshot!(response);
 }
 
 #[tokio::test]
