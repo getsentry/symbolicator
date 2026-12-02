@@ -12,6 +12,15 @@ emcc version used: 7.0.1
 The build also writes `app.js`, the Emscripten loader. It is not committed, because only
 `app.wasm` and `app.wasm.map` are needed.
 
+`app.other-build.wasm.map` is `app.wasm.map` with a different `debugId`, standing in for the map of
+another build. It tests that a map whose debug id doesn't match the module is ignored. To
+regenerate it:
+
+```sh
+sed 's/"debugId":"3b5ea884827c57bdaf43d4aee910713c"/"debugId":"c0ffee00c0ffee00c0ffee00c0ffee00"/' \
+  app.wasm.map > app.other-build.wasm.map
+```
+
 ## Viewing the mapping
 
 ```sh

@@ -312,4 +312,40 @@ mod tests {
 
         assert!(result.is_none());
     }
+
+    /// The service returns a map whose embedded debug id differs from the requested one.
+    ///
+    /// The service only checks that the file is a WASM source map. The debug id is compared when
+    /// the SymCache is built, which ignores the map (see
+    /// `test_wasm_symcache_ignores_source_map_of_other_build` in `symcaches.rs`).
+    #[tokio::test]
+    async fn test_fetch_wasm_sourcemap_of_other_build() {
+        test::setup();
+        let cache_dir = test::tempdir();
+        let (_srv, source) = wasm_sourcemap_server("12_c_minimum_with_inline", |_url, _query| {
+            json!([{
+                "id": "app.other-build.wasm.map",
+                "symbolType": "wasmsourcemap",
+            }])
+        });
+        let debug_id = DebugId::from_str("3b5ea884827c57bdaf43d4aee910713c").unwrap();
+        let source = SourceConfig::Sentry(Arc::new(source));
+
+        let service = wasm_sourcemap_service(cache_dir.path().to_owned()).await;
+        let handle = service
+            .fetch_source_map(
+                &ObjectId::from(debug_id),
+                debug_id,
+                Scope::Global,
+                Arc::new([source]),
+            )
+            .await
+            .expect("source map found");
+
+        let map = handle.source_map().expect("cached source map parses");
+        assert_eq!(
+            map.debug_id(),
+            Some(DebugId::from_str("c0ffee00c0ffee00c0ffee00c0ffee00").unwrap())
+        );
+    }
 }
