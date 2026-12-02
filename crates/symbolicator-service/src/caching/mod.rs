@@ -184,6 +184,8 @@ pub struct Caches {
     pub auxdifs: Cache,
     /// Caches for il2cpp line mapping files.
     pub il2cpp: Cache,
+    /// Caches for source maps of WASM modules.
+    pub wasm_sourcemaps: Cache,
     /// Caches for [`symbolic::symcache::SymCache`], used by.
     pub symcaches: Cache,
     /// Caches for breakpad CFI info.
@@ -247,6 +249,13 @@ impl Caches {
             )?,
             il2cpp: Cache::from_config(
                 CacheName::Il2cpp,
+                config,
+                config.caches.downloaded.into(),
+                lazy_redownloads.clone(),
+                default_cap,
+            )?,
+            wasm_sourcemaps: Cache::from_config(
+                CacheName::WasmSourceMaps,
                 config,
                 config.caches.downloaded.into(),
                 lazy_redownloads.clone(),
