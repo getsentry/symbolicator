@@ -136,7 +136,7 @@ macro_rules! impl_endian_bytes {
     )*};
 }
 
-impl_endian_bytes!(u32 => 4);
+impl_endian_bytes!(u16 => 2, u32 => 4);
 
 /// A view of memory as a sequence of `T` values.
 pub struct MemoryView<'a, T: EndianBytes> {
@@ -158,6 +158,17 @@ impl<'a, T: EndianBytes> MemoryView<'a, T> {
     /// Returns `true` if the view contains no values.
     pub fn is_empty(&self) -> bool {
         self.units.is_empty()
+    }
+
+    /// Returns the last value in the view and a view of the values before it, or `None` if the
+    /// view is empty.
+    pub fn split_last(&self) -> Option<(T, Self)> {
+        let (&last, rest) = self.units.split_last()?;
+        let rest = Self {
+            units: rest,
+            endian: self.endian,
+        };
+        Some((T::from_bytes(last, self.endian), rest))
     }
 
     /// Returns an iterator over the values in the view.
