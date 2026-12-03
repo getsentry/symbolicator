@@ -9,6 +9,8 @@ use symbolicator_service::caches::CacheVersions;
 use tempfile::NamedTempFile;
 
 use symbolic::common::{AccessPattern, ByteView, SelfCell};
+use symbolic::debuginfo::wasm::WasmObject;
+use symbolic::debuginfo::wasm_sourcemap::WasmSourceMapObject;
 use symbolic::symcache::{SymCache, SymCacheConverter};
 use symbolicator_service::caches::versions::SYMCACHE_VERSIONS;
 use symbolicator_service::caching::{
@@ -24,6 +26,7 @@ use symbolicator_sources::{FileType, ObjectId, ObjectType, SourceConfig};
 use super::bitcode::{BcSymbolMapHandle, BitcodeService};
 use super::derived::{DerivedCache, derive_from_object_handle};
 use super::il2cpp::{Il2cppHandle, Il2cppService};
+use super::wasm_sourcemap::{WasmSourceMapHandle, WasmSourceMapService};
 
 pub type OwnedSymCache = SelfCell<ByteView<'static>, SymCache<'static>>;
 
@@ -33,6 +36,7 @@ pub struct SymCacheActor {
     objects: ObjectsActor,
     bitcode_svc: BitcodeService,
     il2cpp_svc: Il2cppService,
+    wasm_sourcemap_svc: WasmSourceMapService,
 }
 
 impl SymCacheActor {
@@ -42,12 +46,14 @@ impl SymCacheActor {
         objects: ObjectsActor,
         bitcode_svc: BitcodeService,
         il2cpp_svc: Il2cppService,
+        wasm_sourcemap_svc: WasmSourceMapService,
     ) -> Self {
         SymCacheActor {
             symcaches: Arc::new(Cacher::new(cache, shared_cache)),
             objects,
             bitcode_svc,
             il2cpp_svc,
+            wasm_sourcemap_svc,
         }
     }
 }
@@ -181,8 +187,30 @@ impl SymCacheActor {
                 }
             };
 
-            let (bcsymbolmap_handle, il2cpp_handle) =
-                futures::future::join(fetch_bcsymbolmap, fetch_il2cpp).await;
+            // We only fetch sourcemaps if the WASM file does not contain DWARF, as a WASM with
+            // DWARF would be a better source of line information
+            let is_wasm_without_dwarf =
+                request.object_type == ObjectType::Wasm && !handle.features().has_debug_info;
+            let fetch_wasm_sourcemap = async {
+                match handle.object_id().debug_id {
+                    Some(debug_id) if is_wasm_without_dwarf => {
+                        tracing::trace!("Fetching wasm sourcemap");
+                        self.wasm_sourcemap_svc
+                            .fetch_source_map(
+                                handle.object_id(),
+                                debug_id,
+                                handle.scope().clone(),
+                                request.sources.clone(),
+                            )
+                            .bind_hub(Hub::new_from_top(Hub::current()))
+                            .await
+                    }
+                    _ => None,
+                }
+            };
+
+            let (bcsymbolmap_handle, il2cpp_handle, wasm_sourcemap_handle) =
+                futures::future::join3(fetch_bcsymbolmap, fetch_il2cpp, fetch_wasm_sourcemap).await;
 
             let mut builder = handle.cache_key_builder();
             if let Some(handle) = &bcsymbolmap_handle {
@@ -191,6 +219,10 @@ impl SymCacheActor {
             }
             if let Some(handle) = &il2cpp_handle {
                 builder.write_str("\nil2cpp:\n").unwrap();
+                builder.write_file_meta(&handle.file).unwrap();
+            }
+            if let Some(handle) = &wasm_sourcemap_handle {
+                builder.write_str("\nwasm_sourcemap:\n").unwrap();
                 builder.write_file_meta(&handle.file).unwrap();
             }
             if request.extract_variables {
@@ -202,6 +234,7 @@ impl SymCacheActor {
             let secondary_sources = SecondarySymCacheSources {
                 bcsymbolmap_handle,
                 il2cpp_handle,
+                wasm_sourcemap_handle,
             };
 
             let request = FetchSymCacheInternal {
@@ -224,6 +257,7 @@ impl SymCacheActor {
 struct SecondarySymCacheSources {
     bcsymbolmap_handle: Option<BcSymbolMapHandle>,
     il2cpp_handle: Option<Il2cppHandle>,
+    wasm_sourcemap_handle: Option<WasmSourceMapHandle>,
 }
 
 /// Computes and writes the symcache.
@@ -270,6 +304,16 @@ fn write_symcache(
         }
         None => None,
     };
+    let wasm_sourcemap = match secondary_sources.wasm_sourcemap_handle.as_ref() {
+        Some(handle) => {
+            let sourcemap = handle.source_map().ok_or_else(|| {
+                tracing::error!("cached wasm sourcemap should have been parsable");
+                CacheError::InternalError
+            })?;
+            Some(sourcemap)
+        }
+        None => None,
+    };
 
     tracing::debug!("Converting symcache for {}", object_handle.cache_key);
 
@@ -284,7 +328,24 @@ fn write_symcache(
         converter.add_transformer(linemapping);
     }
 
-    converter.process_object(symbolic_object).map_err(|e| {
+    let result = match wasm_sourcemap {
+        Some(map) => {
+            let module = WasmObject::parse(object_handle.data()).map_err(|e| {
+                tracing::error!(error = %e, "Failed to parse WASM module for source map");
+                CacheError::Malformed(e.to_string())
+            })?;
+            match WasmSourceMapObject::new(module, map) {
+                Ok(wasm_object) => converter.process_object(&wasm_object),
+                Err(e) => {
+                    tracing::warn!(error = %e, "Ignoring WASM source map that does not match the module");
+                    converter.process_object(symbolic_object)
+                }
+            }
+        }
+        None => converter.process_object(symbolic_object),
+    };
+
+    result.map_err(|e| {
         let dynerr: &dyn std::error::Error = &e; // tracing expects a `&dyn Error`
         tracing::debug!(error = dynerr, "Could not process SymCache");
 
@@ -310,7 +371,10 @@ fn write_symcache(
 mod tests {
     use std::fs;
     use std::path::PathBuf;
+    use std::str::FromStr;
     use std::time::Duration;
+
+    use serde_json::json;
 
     use symbolic::common::{DebugId, Uuid};
     use symbolicator_service::caching::Caches;
@@ -363,11 +427,24 @@ mod tests {
         let il2cpp = Il2cppService::new(
             caches.il2cpp,
             shared_cache.clone(),
+            downloader.clone(),
+            source_index_svc.clone(),
+        );
+        let wasm_sourcemap = WasmSourceMapService::new(
+            caches.wasm_sourcemaps,
+            shared_cache.clone(),
             downloader,
             source_index_svc.clone(),
         );
 
-        SymCacheActor::new(caches.symcaches, shared_cache, objects, bitcode, il2cpp)
+        SymCacheActor::new(
+            caches.symcaches,
+            shared_cache,
+            objects,
+            bitcode,
+            il2cpp,
+            wasm_sourcemap,
+        )
     }
 
     /// Tests that a symcache is regenerated when it was created without a BcSymbolMap
@@ -487,5 +564,82 @@ mod tests {
             "/Users/philipphofmann/git-repos/sentry-cocoa/Sources/Sentry/SentryMessage.m"
         );
         assert_eq!(sl.function().name(), "-[SentryMessage initWithFormatted:]");
+    }
+
+    /// Fetches the SymCache of the `12_c_minimum_with_inline` WASM module from a mock Sentry.
+    ///
+    /// The module has no DWARF. The mock Sentry lists the module, and also the source map file
+    /// `map` when one is given.
+    async fn fetch_wasm_symcache(map: Option<&'static str>) -> OwnedSymCache {
+        let cache_dir = test::tempdir();
+        let (_srv, source) = symbolicator_test::sentry_server(
+            fixture("sourcemaps/12_c_minimum_with_inline"),
+            move |_url, query| {
+                if query.get("debug_id").map(String::as_str)
+                    != Some("3b5ea884-827c-57bd-af43-d4aee910713c")
+                {
+                    return json!([]);
+                }
+                let mut files = vec![json!({ "id": "app.wasm", "symbolType": "wasm" })];
+                if let Some(map) = map {
+                    files.push(json!({ "id": map, "symbolType": "wasmsourcemap" }));
+                }
+                json!(files)
+            },
+        );
+
+        let fetch_symcache = FetchSymCache {
+            object_type: ObjectType::Wasm,
+            identifier: ObjectId::from(
+                DebugId::from_str("3b5ea884827c57bdaf43d4aee910713c").unwrap(),
+            ),
+            sources: Arc::new([SourceConfig::Sentry(Arc::new(source))]),
+            scope: Scope::Global,
+            extract_variables: false,
+        };
+
+        let symcache_actor =
+            symcache_actor(cache_dir.path().to_owned(), Duration::from_secs(60)).await;
+        symcache_actor.fetch(fetch_symcache).await.cache.unwrap()
+    }
+
+    /// A WASM module without DWARF gets its lines from its source map.
+    ///
+    /// 0x1d2 is the division of `divide`, inlined into `compute`. See the symbolic test
+    /// `test_symcache_lookup_line_in_divide` for the fixture's map entries.
+    #[tokio::test]
+    async fn test_wasm_symcache_with_source_map() {
+        test::setup();
+
+        let symcache = fetch_wasm_symcache(Some("app.wasm.map")).await;
+
+        let sl = symcache.get().lookup(0x1d2).next().unwrap();
+        assert_eq!(sl.file().unwrap().full_path(), "../app.c");
+        assert_eq!(sl.line(), 6);
+    }
+
+    /// Without a source map, the same module gives no result at all: it has no DWARF, and its
+    /// symbols have no names.
+    #[tokio::test]
+    async fn test_wasm_symcache_without_source_map() {
+        test::setup();
+
+        let symcache = fetch_wasm_symcache(None).await;
+
+        assert!(symcache.get().lookup(0x1d2).next().is_none());
+    }
+
+    /// A source map from another build is ignored, and the SymCache is still built from the
+    /// module alone.
+    ///
+    /// `app.other-build.wasm.map` is `app.wasm.map` with a different `debugId`, so a line here
+    /// could only come from the map.
+    #[tokio::test]
+    async fn test_wasm_symcache_ignores_source_map_of_other_build() {
+        test::setup();
+
+        let symcache = fetch_wasm_symcache(Some("app.other-build.wasm.map")).await;
+
+        assert!(symcache.get().lookup(0x1d2).next().is_none());
     }
 }

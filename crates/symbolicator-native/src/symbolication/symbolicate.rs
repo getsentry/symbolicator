@@ -13,6 +13,7 @@ use crate::caches::cficaches::CfiCacheActor;
 use crate::caches::il2cpp::Il2cppService;
 use crate::caches::ppdb_caches::PortablePdbCacheActor;
 use crate::caches::symcaches::SymCacheActor;
+use crate::caches::wasm_sourcemap::WasmSourceMapService;
 use crate::interface::{
     AddrMode, AdjustInstructionAddr, AttachmentFile, CompleteStacktrace,
     CompletedSymbolicationResponse, FrameStatus, FrameTrust, RawFrame, RawStacktrace, Registers,
@@ -59,6 +60,13 @@ impl SymbolicationActor {
             caches.il2cpp.clone(),
             shared_cache.clone(),
             download_svc.clone(),
+            source_index_svc.clone(),
+        );
+
+        let wasm_sourcemap = WasmSourceMapService::new(
+            caches.wasm_sourcemaps.clone(),
+            shared_cache.clone(),
+            download_svc.clone(),
             source_index_svc,
         );
 
@@ -68,6 +76,7 @@ impl SymbolicationActor {
             objects.clone(),
             bitcode,
             il2cpp,
+            wasm_sourcemap,
         );
 
         let cficaches = CfiCacheActor::new(
