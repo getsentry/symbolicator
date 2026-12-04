@@ -46,9 +46,13 @@ pub enum VariableKind {
     Parameter,
 }
 
-/// A value of a variable or field within a variable (e.g. list item, pointee, struct field).
+/// A value of a variable or field within a variable (e.g. list item, struct field).
 ///
 /// This struct allows for multiple co-existing representations.
+///
+/// A pointer and the value it points to are one [`Value`]: `type` is the pointer type (e.g.
+/// `Player**`), `pointer_address` holds the pointer chain, and `value` or `members` hold the
+/// final pointee.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct Value {
     /// The type name.
@@ -57,17 +61,21 @@ pub struct Value {
 
     /// A fully-formatted, source-specific representation of a variable value.
     ///
-    /// This should typically be used for primitive types like integers, booleans, chars.
+    /// This should typically be used for primitive types like integers, booleans, chars. Where
+    /// the type suggests a more useful representation, `value` holds that instead. For example,
+    /// a `char*` is often a C string, so its `value` can be the string it points to.
     #[serde(skip_serializing_if = "Option::is_none")]
     value: Option<JsonValue>,
 
-    /// A pointer address.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pointer_address: Option<PointerAddress>,
-
-    /// The value after the pointer has been dereferenced.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pointee: Option<Box<Value>>,
+    /// The addresses of a pointer chain, one per pointer level, outermost first.
+    ///
+    /// The first address is the one stored in the variable, and each following address is read
+    /// from the memory at the previous one. Pointer levels behind a typedef are included, so
+    /// `string_t*` with `typedef char* string_t` has two levels. The chain ends at the first
+    /// address that is null (below `0x1000`) or whose memory is not in the dump. In that case,
+    /// `value` and `members` are not set.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pointer_address: Vec<PointerAddress>,
 
     /// Members of a structure, in declaration order.
     #[serde(
@@ -121,23 +129,13 @@ impl Value {
         }
     }
 
-    /// Sets the pointer address on this [`Value`].
-    pub fn pointer_address<V>(mut self, address: V) -> Self
-    where
-        V: Into<PointerAddress>,
-    {
-        self.pointer_address = Some(address.into());
-        self
-    }
-
-    /// Sets the pointee on this [`Value`].
+    /// Prepends the outer levels of a pointer chain to this [`Value`]'s pointer chain.
     ///
-    /// Can be set to include the dereferenced variable value of a pointer.
-    pub fn pointee<T>(mut self, pointee: T) -> Self
-    where
-        T: Into<Box<Self>>,
-    {
-        self.pointee = Some(pointee.into());
+    /// The pointer chain of a pointee that is itself a pointer (e.g. through a typedef) continues
+    /// the chain of the pointer that points to it.
+    pub fn prepend_pointer_addresses(mut self, mut addresses: Vec<PointerAddress>) -> Self {
+        addresses.append(&mut self.pointer_address);
+        self.pointer_address = addresses;
         self
     }
 
