@@ -61,7 +61,7 @@ swc_ecma_parser = { git = "https://github.com/getsentry/swc", rev = "2a26d98fce6
 
 [workspace.dependencies]
 anyhow = "1.0.66"
-apple-crash-report-parser = "0.6.0"
+apple-crash-report-parser = "0.7.0"
 async-trait = "0.1.53"
 async-compression = "0.4.43"
 aws-config = { version = "1.8.12", features = ["behavior-version-latest"] }
@@ -79,7 +79,6 @@ axum = { version = "0.8.4" }
 axum-server = "0.7.2"
 bytes = "1.11.1"
 cab = "0.6.0"
-chrono = { version = "0.4.19", features = ["serde"] }
 clap = { version = "4.3.2", features = ["derive"] }
 console = "0.16.0"
 data-url = "0.3.0"
@@ -87,7 +86,7 @@ dirs = "6.0.0"
 filetime = "0.2.16"
 flate2 = "1.0.23"
 futures = "0.3.12"
-gcp_auth = "0.12.2"
+gcp_auth = "0.13.0"
 glob = "0.3.0"
 hex = "0.4.2"
 hostname = "0.4.0"
@@ -99,6 +98,7 @@ ipnetwork = "0.21.1"
 jemallocator = { version = "0.5", features = [
     "unprefixed_malloc_on_supported_platforms",
 ] }
+jiff = { version = "1.0.0", features = ["serde"] }
 jsonwebtoken = "9.1.0"
 metrics = "0.24.3"
 metrics-exporter-dogstatsd = "0.9.6"
@@ -136,7 +136,7 @@ serde_yaml = "0.9.14"
 sha-1 = "0.10.0"
 sha2 = "0.10.6"
 sketches-ddsketch = "0.3.0"
-symbolic = { git = "https://github.com/getsentry/symbolic.git", rev = "3ed4b8ac7850ad5c781ddfa95743e96d81786b5b" }
+symbolic = { git = "https://github.com/getsentry/symbolic.git", rev = "1f8c15ec8bc10220651d0581f6c12233cbb18c80" }
 symbolicator-crash = { path = "crates/symbolicator-crash" }
 symbolicator-js = { path = "crates/symbolicator-js" }
 symbolicator-native = { path = "crates/symbolicator-native" }

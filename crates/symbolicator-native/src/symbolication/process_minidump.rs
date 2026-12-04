@@ -6,7 +6,7 @@ use std::time::Instant;
 
 use anyhow::Result;
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use minidump::system_info::Os;
 use minidump::{MinidumpContext, MinidumpModuleList, MinidumpSystemInfo};
 use minidump::{MinidumpModule, Module};
@@ -35,7 +35,6 @@ use crate::interface::{
     Registers, RewriteRules, SymbolicateStacktraces, SystemInfo,
 };
 use crate::metrics::StacktraceOrigin;
-use crate::symbolication::attachments::download_attachment;
 
 use super::minidump_stacktraces::parse_stacktraces_from_minidump;
 use super::module_lookup::object_file_status_from_cache_contents;
@@ -59,7 +58,7 @@ struct StackWalkMinidumpResult {
 /// A few more convenience methods exist to help with building the symbolication results.
 #[derive(Debug, Serialize, Deserialize, PartialEq)]
 pub(super) struct MinidumpState {
-    timestamp: DateTime<Utc>,
+    timestamp: Timestamp,
     system_info: SystemInfo,
     crashed: bool,
     crash_reason: String,
@@ -87,7 +86,10 @@ impl MinidumpState {
         };
 
         MinidumpState {
-            timestamp: process_state.time.into(),
+            timestamp: process_state
+                .time
+                .try_into()
+                .unwrap_or(Timestamp::UNIX_EPOCH),
             system_info: SystemInfo {
                 os_name: normalize_minidump_os_name(info.os).to_owned(),
                 os_version: info.os_version.clone().unwrap_or_default(),
@@ -622,14 +624,17 @@ impl SymbolicationActor {
             rewrite_first_module,
             extract_variables,
             apply_source_server_info,
+            cache_minidump,
         } = request;
-        let minidump_file =
-            download_attachment(Arc::clone(&self.download_svc), minidump_file).await?;
-        let len = minidump_file.metadata()?.len();
+
+        let bv = self
+            .get_attachment(&scope, minidump_file, cache_minidump)
+            .await?;
+
+        let len = bv.len();
         tracing::debug!("Processing minidump ({} bytes)", len);
         metric!(distribution("minidump.upload.size") = len as f64);
 
-        let bv = ByteView::map_file(minidump_file)?;
         let minidump = Minidump::read(bv)?;
 
         let StackWalkMinidumpResult {
