@@ -48,6 +48,10 @@ jobs:
           mv target/release/symsorter build/symsorter-Linux-${{ matrix.arch }}
           mv target/release/symbolicli build/symbolicli-Linux-${{ matrix.arch }}
 
+          # A compressed copy of the server binary, for faster downloads
+          command -v zstd >/dev/null || { sudo apt-get update -q && sudo apt-get install -y --no-install-recommends zstd; }
+          zstd -19 -T0 -q build/symbolicator-Linux-${{ matrix.arch }} -o build/symbolicator-Linux-${{ matrix.arch }}.zst
+
       - uses: actions/upload-artifact@v4
         with:
           name: artifact-linux-${{ matrix.arch }}-${{ github.sha }}
@@ -88,6 +92,8 @@ jobs:
           lipo -create -output build/symbolicator-Darwin-universal \
               target/x86_64-apple-darwin/release/symbolicator      \
               target/aarch64-apple-darwin/release/symbolicator
+          # A compressed copy of the server binary, for faster downloads
+          zstd -19 -T0 -q build/symbolicator-Darwin-universal -o build/symbolicator-Darwin-universal.zst
 
           lipo -create -output build/wasm-split-Darwin-universal \
               target/x86_64-apple-darwin/release/wasm-split      \
