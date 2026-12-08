@@ -11,7 +11,7 @@ use crate::{
 
 /// An enum of all possible tools invocations for Symbolicator.
 #[derive(Deserialize)]
-#[serde(tag = "type", rename_all = "lowercase")]
+#[serde(tag = "type", rename_all = "snake_case")]
 pub enum ToolRequestKind {
     GetMetadata(tools::get_metadata::Request),
 }
