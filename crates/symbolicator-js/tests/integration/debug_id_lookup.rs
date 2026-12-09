@@ -358,3 +358,43 @@ async fn sourcemap_cache_found_by_debug_id_is_shared_across_bundles() {
     let caches = count_cache_files(&cache_dir.path().join("sourcemap_caches"));
     assert_eq!(caches, 1);
 }
+
+#[tokio::test]
+async fn sourcemap_cache_found_by_path_is_shared_across_abs_paths() {
+    let cache_dir = symbolicator_test::tempdir();
+    let fixtures = symbolicator_test::tempdir();
+    write_bundle(
+        &fixtures.path().join("release.zip"),
+        Some("current.js"),
+        DEBUG_ID,
+    );
+
+    // Some apps put a per-install ID in the host of every `abs_path`.
+    for abs_path in [
+        "app://install-a/main.jsbundle",
+        "app://install-b/main.jsbundle",
+    ] {
+        // A new service each time, so that only the cache on disk is shared.
+        let (symbolication, _) =
+            setup_service(|config| config.cache_dir = Some(cache_dir.path().to_owned()));
+        let (_server, source) =
+            symbolicator_test::sourcemap_server(fixtures.path(), |url, _query| {
+                json!([{
+                    "type": "bundle", "id": "1",
+                    "url": format!("{url}/release.zip"), "resolved_with": "release",
+                }])
+            });
+        // Without a debug ID module, the files are found by path.
+        let mut request = request(source, "current");
+        request.stacktraces[0].frames[1].abs_path = abs_path.into();
+        request.modules.clear();
+
+        let response = symbolication.symbolicate_js(request).await;
+        let frame = &response.stacktraces[0].frames[1];
+        assert_eq!(frame.filename.as_deref(), Some("current.js"));
+        assert_eq!(frame.data.sourcemap_found_by_debug_id, Some(false));
+    }
+
+    let caches = count_cache_files(&cache_dir.path().join("sourcemap_caches"));
+    assert_eq!(caches, 1);
+}
