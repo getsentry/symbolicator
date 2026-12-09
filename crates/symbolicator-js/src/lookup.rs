@@ -1275,21 +1275,29 @@ impl ArtifactFetcher {
             cache_key: &mut CacheKeyBuilder,
             prefix: &str,
             uri: &CachedFileUri,
+            found_by_debug_id: bool,
             contents: &[u8],
         ) {
-            if matches!(uri, CachedFileUri::ScrapedFile(_)) {
-                let hash = Sha256::digest(contents);
-                write!(cache_key, "{prefix}:\n{hash:x}\n").unwrap();
-            } else {
+            match uri {
+                CachedFileUri::ScrapedFile(_) => {
+                    let hash = Sha256::digest(contents);
+                    write!(cache_key, "{prefix}:\n{hash:x}\n").unwrap();
+                }
+                // A file found by its debug ID has the same contents in every bundle, so the
+                // bundle URI and `abs_path` are left out. Otherwise, the same file included in
+                // many bundles, or referenced from many paths, creates a separate cache each time.
+                CachedFileUri::Bundled(_, key)
+                    if found_by_debug_id && let Some(debug_id) = key.debug_id() =>
+                {
+                    let ty = key.as_type();
+                    write!(cache_key, "{prefix}:\n{ty:?} / {debug_id}\n").unwrap();
+                }
                 // TODO: using the `uri` here means we avoid an expensive hash calculation.
                 // But it also means that a file that does not change but is included in
                 // multiple bundles will cause the `SourceMapCache` to be regenerated.
-                // We could potentially optimize this further by also keeping track of which
-                // part of the `FileKey` was found in a bundle. If it was found via `DebugId`,
-                // we could use that as a stable cache key, otherwise falling back on either
-                // using the bundle URI+abs_path, or hashing the contents, depending on which
-                // one is cheaper.
-                write!(cache_key, "{prefix}:\n{uri}\n").unwrap();
+                // We could use either the bundle URI+abs_path, or hash the contents,
+                // depending on which one is cheaper.
+                _ => write!(cache_key, "{prefix}:\n{uri}\n").unwrap(),
             }
         }
 
@@ -1305,12 +1313,14 @@ impl ArtifactFetcher {
                             &mut cache_key,
                             "source",
                             &source.uri,
+                            source.found_by_debug_id,
                             source_content.as_ref(),
                         );
                         write_cache_key(
                             &mut cache_key,
                             "sourcemap",
                             &sourcemap.uri,
+                            sourcemap.found_by_debug_id,
                             sourcemap_entry.contents().as_bytes(),
                         );
 

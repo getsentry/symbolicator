@@ -304,3 +304,57 @@ async fn sourcemap_found_by_debug_id_without_minified_source() {
     assert_eq!(frame.data.minified_source_found_by_debug_id, Some(false));
     assert_eq!(frame.data.sourcemap_found_by_debug_id, Some(true));
 }
+
+/// Counts the cache files, without their metadata, in `dir` and its subdirectories.
+fn count_cache_files(dir: &Path) -> usize {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return 0;
+    };
+    entries
+        .map(|entry| entry.unwrap().path())
+        .map(|path| {
+            if path.is_dir() {
+                count_cache_files(&path)
+            } else {
+                usize::from(path.extension().is_none_or(|ext| ext != "metadata"))
+            }
+        })
+        .sum()
+}
+
+#[tokio::test]
+async fn sourcemap_cache_found_by_debug_id_is_shared_across_bundles() {
+    let cache_dir = symbolicator_test::tempdir();
+    let fixtures = symbolicator_test::tempdir();
+    // The same files, uploaded in two bundles.
+    write_bundle(&fixtures.path().join("a.zip"), Some("current.js"), DEBUG_ID);
+    write_bundle(&fixtures.path().join("b.zip"), Some("current.js"), DEBUG_ID);
+
+    for (bundle, abs_path) in [
+        // Some apps put a per-install ID in the host of every `abs_path`.
+        ("a.zip", "app://install-a/main.jsbundle"),
+        ("b.zip", "app://install-b/main.jsbundle"),
+    ] {
+        // A new service each time, so that only the cache on disk is shared.
+        let (symbolication, _) =
+            setup_service(|config| config.cache_dir = Some(cache_dir.path().to_owned()));
+        let (_server, source) =
+            symbolicator_test::sourcemap_server(fixtures.path(), move |url, _query| {
+                json!([{
+                    "type": "bundle", "id": bundle,
+                    "url": format!("{url}/{bundle}"), "resolved_with": "debug-id",
+                }])
+            });
+        let mut request = request(source, "current");
+        request.stacktraces[0].frames[1].abs_path = abs_path.into();
+        request.modules[0].code_file = abs_path.into();
+
+        let response = symbolication.symbolicate_js(request).await;
+        let frame = &response.stacktraces[0].frames[1];
+        assert_eq!(frame.filename.as_deref(), Some("current.js"));
+        assert_eq!(frame.data.sourcemap_found_by_debug_id, Some(true));
+    }
+
+    let caches = count_cache_files(&cache_dir.path().join("sourcemap_caches"));
+    assert_eq!(caches, 1);
+}
