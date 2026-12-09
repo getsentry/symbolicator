@@ -1,19 +1,20 @@
-use sentry::integrations::tracing::{EventFilter, SentryLayer};
+use sentry::integrations::tracing::{ErrorLayer, LogLayer, SpanLayer};
+use tracing_subscriber::Layer;
+use tracing_subscriber::filter::LevelFilter;
 use tracing_subscriber::fmt::time::UtcTime;
 use tracing_subscriber::fmt::{MakeWriter, fmt};
 use tracing_subscriber::prelude::*;
 use tracing_subscriber::util::SubscriberInitExt;
 
-/// Same as the default filter, except it sends everything at or above INFO as logs instead of breadcrumbs.
-pub fn sentry_layer<S>() -> SentryLayer<S>
+/// Captures spans and logs at INFO and above, and events at WARN and above.
+pub fn sentry_layer<S>() -> impl Layer<S>
 where
     S: tracing::Subscriber + for<'a> tracing_subscriber::registry::LookupSpan<'a>,
 {
-    sentry::integrations::tracing::layer().event_filter(|md| match *md.level() {
-        tracing::Level::ERROR | tracing::Level::WARN => EventFilter::Event | EventFilter::Log,
-        tracing::Level::INFO => EventFilter::Log,
-        tracing::Level::DEBUG | tracing::Level::TRACE => EventFilter::Ignore,
-    })
+    SpanLayer::new()
+        .with_filter(LevelFilter::INFO)
+        .and_then(ErrorLayer::new().with_filter(LevelFilter::WARN))
+        .and_then(LogLayer::new().with_filter(LevelFilter::INFO))
 }
 
 pub fn init_json_logging<W>(env_filter: &str, make_writer: W)
