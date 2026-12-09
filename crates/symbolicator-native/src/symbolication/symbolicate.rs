@@ -137,6 +137,10 @@ impl SymbolicationActor {
         let mut stacktraces: Vec<_> = stacktraces
             .into_iter()
             .map(|trace| {
+                // For now only extract variables for the crashing thread as variables add a lot of
+                // data to the error and the value for non-crashing threads is comparatively low.
+                let extract_variables = extract_variables && trace.is_requesting == Some(true);
+
                 symbolicate_stacktrace(
                     &self.demangle_cache,
                     trace,
