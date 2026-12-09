@@ -9,6 +9,7 @@
 ### Fixes
 
 - Key source map caches for files found by debug ID on the debug ID, instead of the bundle URI and `abs_path`. Before, the same file in many bundles, or referenced from many paths, was cached once per bundle and path.
+- Key source map caches for files found by path in a bundle on the URL they matched, such as `~/app.js`, instead of the frame's `abs_path`. Before, apps with a per-install host in `abs_path` got a separate cache per install.
 - Update `zip` to 9.8.2. zip 9.0.5 read the whole archive every time it opened a source or artifact bundle, which multiplied disk reads on JavaScript nodes by about 10×.
 
 ## 26.11.0

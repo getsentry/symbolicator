@@ -422,6 +422,11 @@ pub struct CachedFileEntry<T = CachedFile> {
     ///
     /// Unlike `resolved_with`, this does not depend on how the containing bundle was found.
     pub found_by_debug_id: bool,
+    /// The URL that the file was found under in an artifact bundle, if it was found by path.
+    ///
+    /// This is one of the candidate URLs for the frame's `abs_path`, for example with the host
+    /// stripped, so files from many `abs_path`s can share it.
+    pub matched_url: Option<String>,
 }
 
 impl<T> CachedFileEntry<T> {
@@ -432,6 +437,7 @@ impl<T> CachedFileEntry<T> {
             entry: Err(CacheError::NotFound),
             resolved_with: ResolvedWith::Unknown,
             found_by_debug_id: false,
+            matched_url: None,
         }
     }
 }
@@ -659,6 +665,7 @@ impl ArtifactFetcher {
                 }),
                 resolved_with: minified_source.resolved_with,
                 found_by_debug_id: false,
+                matched_url: None,
             },
             // We do have a valid `sourceMappingURL`
             Some(SourceMapUrl::Remote(url)) => {
@@ -781,6 +788,7 @@ impl ArtifactFetcher {
             entry: Err(CacheError::DownloadError(err)),
             resolved_with: ResolvedWith::Unknown,
             found_by_debug_id: false,
+            matched_url: None,
         };
 
         let mut url = match Url::parse(abs_path) {
@@ -905,6 +913,7 @@ impl ArtifactFetcher {
             entry,
             resolved_with: ResolvedWith::Scraping,
             found_by_debug_id: false,
+            matched_url: None,
         }
     }
 
@@ -961,6 +970,7 @@ impl ArtifactFetcher {
                     entry: CachedFile::from_descriptor(key.abs_path(), descriptor),
                     resolved_with: ResolvedWith::DebugId,
                     found_by_debug_id: true,
+                    matched_url: None,
                 };
                 self.files_in_bundles
                     .insert(bundle_uri, key, ResolvedWith::DebugId, &file_entry);
@@ -996,6 +1006,7 @@ impl ArtifactFetcher {
                         entry: CachedFile::from_descriptor(Some(abs_path), descriptor),
                         resolved_with: *resolved_with,
                         found_by_debug_id: false,
+                        matched_url: Some(url),
                     };
                     self.files_in_bundles
                         .insert(bundle_uri, key, ResolvedWith::Url, &file_entry);
@@ -1124,6 +1135,7 @@ impl ArtifactFetcher {
             }),
             resolved_with: artifact.resolved_with,
             found_by_debug_id: false,
+            matched_url: None,
         })
     }
 
@@ -1276,6 +1288,7 @@ impl ArtifactFetcher {
             prefix: &str,
             uri: &CachedFileUri,
             found_by_debug_id: bool,
+            matched_url: Option<&str>,
             contents: &[u8],
         ) {
             match uri {
@@ -1292,11 +1305,17 @@ impl ArtifactFetcher {
                     let ty = key.as_type();
                     write!(cache_key, "{prefix}:\n{ty:?} / {debug_id}\n").unwrap();
                 }
+                // A file found by path is identified by the bundle and the URL it was found
+                // under, not the frame's `abs_path`. Otherwise, every `abs_path` that resolves
+                // to the same file, for example with a per-install host, creates a separate cache.
+                CachedFileUri::Bundled(bundle_uri, key) if let Some(url) = matched_url => {
+                    let ty = key.as_type();
+                    write!(cache_key, "{prefix}:\n{bundle_uri} / {ty:?}:{url}\n").unwrap();
+                }
                 // TODO: using the `uri` here means we avoid an expensive hash calculation.
                 // But it also means that a file that does not change but is included in
                 // multiple bundles will cause the `SourceMapCache` to be regenerated.
-                // We could use either the bundle URI+abs_path, or hash the contents,
-                // depending on which one is cheaper.
+                // We could hash the contents instead, if that is cheap enough.
                 _ => write!(cache_key, "{prefix}:\n{uri}\n").unwrap(),
             }
         }
@@ -1314,6 +1333,7 @@ impl ArtifactFetcher {
                             "source",
                             &source.uri,
                             source.found_by_debug_id,
+                            source.matched_url.as_deref(),
                             source_content.as_ref(),
                         );
                         write_cache_key(
@@ -1321,6 +1341,7 @@ impl ArtifactFetcher {
                             "sourcemap",
                             &sourcemap.uri,
                             sourcemap.found_by_debug_id,
+                            sourcemap.matched_url.as_deref(),
                             sourcemap_entry.contents().as_bytes(),
                         );
 
@@ -1355,6 +1376,7 @@ impl ArtifactFetcher {
             entry: smcache,
             resolved_with: sourcemap.resolved_with,
             found_by_debug_id: sourcemap.found_by_debug_id,
+            matched_url: None,
         }
     }
 
