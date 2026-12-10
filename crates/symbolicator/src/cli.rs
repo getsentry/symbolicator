@@ -115,6 +115,8 @@ pub fn execute() -> Result<()> {
     let mut options = sentry::ClientOptions::new()
         .release(env!("SYMBOLICATOR_RELEASE"))
         .attach_stacktrace(config.logging.enable_backtraces)
+        // This covers everything from `symbolic` as well as `symbolicator` as it is doing a prefix match
+        .in_app_include(["symbolic"])
         .traces_sampler(move |ctx| {
             if Some(true) == ctx.sampled() && config.propagate_traces {
                 1.0
