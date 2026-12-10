@@ -261,7 +261,7 @@ jobs:
         run: rm -rf /tmp/symbolicator-amd64.tar
 
       - name: Run Sentry self-hosted e2e CI
-        uses: getsentry/self-hosted@7f8f9c9c2c62159c3acfd6209ecce165e6121fc7 # master
+        uses: getsentry/self-hosted@master
         with:
           project_name: symbolicator
           image_url: symbolicator-self-hosted
