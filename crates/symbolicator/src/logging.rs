@@ -1,6 +1,6 @@
 use std::env;
 
-use symbolicator_service::logging::{init_json_logging, sentry_layer};
+use symbolicator_service::logging::{json_subscriber, sentry_layer};
 use tracing::level_filters::LevelFilter;
 use tracing_subscriber::EnvFilter;
 use tracing_subscriber::fmt::time::UtcTime;
@@ -70,7 +70,7 @@ pub unsafe fn init_logging(config: &Config) {
                 layer.compact().with_ansi(false).boxed()
             }
             (LogFormat::Json, _) => {
-                init_json_logging(&rust_log, std::io::stdout);
+                json_subscriber(&rust_log, std::io::stdout).init();
                 return;
             }
         }

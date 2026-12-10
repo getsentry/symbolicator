@@ -26,6 +26,7 @@ tokio = { workspace = true, features = [
     "time",
     "sync",
 ] }
+tracing-subscriber = { workspace = true }
 
 [target.'cfg(not(target_env = "msvc"))'.dependencies]
 jemallocator = { workspace = true }

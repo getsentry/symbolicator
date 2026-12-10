@@ -5,6 +5,7 @@ use std::net::{SocketAddr, TcpListener, UdpSocket};
 use std::pin::Pin;
 
 use symbolicator_service::{logging, metrics};
+use tracing_subscriber::util::SubscriberInitExt;
 
 #[derive(Debug, Default)]
 pub struct Config {
@@ -66,7 +67,7 @@ pub unsafe fn init(config: Config) -> Guard {
              trust_dns_proto=WARN";
         // we want all the tracing machinery to be active and use the production JSON output,
         // but not spam the console, so redirect everything into the void (`std::io::sink`):
-        logging::init_json_logging(env_filter, std::io::sink);
+        logging::json_subscriber(env_filter, std::io::sink).init();
     }
 
     if config.metrics {
