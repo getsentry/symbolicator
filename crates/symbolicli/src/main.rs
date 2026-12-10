@@ -27,11 +27,13 @@ use tracing_subscriber::filter;
 use tracing_subscriber::prelude::*;
 
 use crate::output::CompletedResponse;
+use crate::settings::{OutputFormat, Tool};
 
 mod event;
 mod js_local_source;
 mod output;
 mod settings;
+mod tools;
 
 #[tokio::main]
 async fn main() -> Result<()> {
@@ -45,6 +47,7 @@ async fn main() -> Result<()> {
         scraping_enabled,
         extract_variables,
         apply_source_server_info,
+        tool,
     } = settings::Settings::get()?;
 
     // We depend on `rustls` with both the `aws-lc-rs` and
@@ -66,6 +69,10 @@ async fn main() -> Result<()> {
         .with(tracing_subscriber::fmt::layer().with_writer(io::stderr))
         .with(filter)
         .init();
+
+    if let Some(tool) = tool {
+        return tool_main(mode, tool, event_id, output_format).await;
+    }
 
     let runtime = tokio::runtime::Handle::current();
 
@@ -98,22 +105,7 @@ async fn main() -> Result<()> {
                 );
             };
 
-            let mut headers = header::HeaderMap::new();
-            match auth {
-                SentryCredentials::Token(token) => headers.insert(
-                    header::AUTHORIZATION,
-                    header::HeaderValue::from_str(&format!("Bearer {}", token.0)).unwrap(),
-                ),
-                SentryCredentials::Cookies(cookies) => headers.insert(
-                    header::COOKIE,
-                    header::HeaderValue::from_str(&cookies.0).unwrap(),
-                ),
-            };
-
-            let client = reqwest::Client::builder()
-                .default_headers(headers)
-                .build()
-                .unwrap();
+            let client = sentry_client(auth)?;
 
             let key = EventKey {
                 base_url,
@@ -207,6 +199,61 @@ async fn main() -> Result<()> {
     }
 
     Ok(())
+}
+
+async fn tool_main(
+    mode: Mode,
+    tool: Tool,
+    event_id: String,
+    output_format: OutputFormat,
+) -> Result<(), anyhow::Error> {
+    let Mode::Online {
+        base_url,
+        org,
+        project,
+        auth,
+    } = mode
+    else {
+        anyhow::bail!("Tool calls are not supported in offline mode.");
+    };
+
+    let client = sentry_client(&auth)?;
+
+    let base_invocation_url = base_url
+        .join(&format!(
+            "projects/{org}/{project}/native-tools/{event_id}/",
+        ))
+        .context("Invalid tool URL")?;
+
+    let res = tools::invoke(&client, tool, base_invocation_url).await?;
+
+    let out = match output_format {
+        settings::OutputFormat::Pretty => serde_json::to_string_pretty(&res)?,
+        _ => serde_json::to_string(&res)?,
+    };
+    println!("{out}");
+    Ok(())
+}
+
+/// Builds an HTTP client that authenticates against Sentry with the given credentials.
+fn sentry_client(auth: &SentryCredentials) -> Result<reqwest::Client> {
+    let mut headers = header::HeaderMap::new();
+    match auth {
+        SentryCredentials::Token(token) => headers.insert(
+            header::AUTHORIZATION,
+            header::HeaderValue::from_str(&format!("Bearer {}", token.0))
+                .context("Invalid auth token")?,
+        ),
+        SentryCredentials::Cookies(cookies) => headers.insert(
+            header::COOKIE,
+            header::HeaderValue::from_str(&cookies.0).context("Invalid auth cookies")?,
+        ),
+    };
+
+    reqwest::Client::builder()
+        .default_headers(headers)
+        .build()
+        .context("Failed to build HTTP client")
 }
 
 fn prepare_dsym_sources(
