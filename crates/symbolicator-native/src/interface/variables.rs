@@ -57,7 +57,9 @@ pub struct Value {
 
     /// A fully-formatted, source-specific representation of a variable value.
     ///
-    /// This should typically be used for primitive types like integers, booleans, chars.
+    /// This should typically be used for primitive types like integers, booleans, chars. Where
+    /// the type suggests a more useful representation, `value` holds that instead. For example,
+    /// a `char*` is often a C string, so its `value` can be the string it points to.
     #[serde(skip_serializing_if = "Option::is_none")]
     value: Option<JsonValue>,
 
