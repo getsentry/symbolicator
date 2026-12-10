@@ -78,10 +78,9 @@ impl TypeFormatter<'_> {
     ) -> Option<VariableValue> {
         let addr = self.read_pointer(value, &ty)?;
 
-        // Currently multi-level pointers directly resolve to their final value, if de-referencing
-        // fails on the way the final value/pointee is just not set. We could be doing better here
-        // and serializing the entire chain. Either always or only if we can't resolve the final value.
-
+        // Multi-level pointers resolve to their final value. The address read at each level is
+        // recorded, and the chain ends at the first address that cannot be dereferenced.
+        let mut addresses = vec![addr];
         let mut lookups = 0;
         // The qualifiers of each pointer level, starting with the outermost pointer.
         let mut pointer_qualifiers = vec![qualifiers];
@@ -107,35 +106,34 @@ impl TypeFormatter<'_> {
                 Type::Pointer(ptr) => {
                     pointer_qualifiers.push(mem::take(&mut pointee_qualifiers));
                     pointee = ptr.pointee();
-                    pointee_addr = pointee_addr
-                        .and_then(|addr| self.read_pointer(AddrOrValue::Addr(addr), &ptr))
-                        .map(u64::from)
-                        .and_then(dereferenceable);
+                    let next_addr = pointee_addr
+                        .and_then(|addr| self.read_pointer(AddrOrValue::Addr(addr), &ptr));
+                    addresses.extend(next_addr);
+                    pointee_addr = next_addr.map(u64::from).and_then(dereferenceable);
                 }
                 ty => break (qualified_name(pointee_qualifiers, type_name(&ty)), Some(ty)),
             }
         };
 
         let name = pointer_name(&base_name, &pointer_qualifiers);
-        let mut result = VariableValue::new(name).pointer_address(addr);
 
-        // Attempt to parse only single-level pointers as strings. A string becomes the pointer's
-        // value instead of its pointee.
-        if pointer_qualifiers.len() == 1
+        // Attempt to parse only single-level pointers as strings.
+        let result = if pointer_qualifiers.len() == 1
             && let Some((pointee_type, pointee_addr)) = pointee.as_ref().zip(pointee_addr)
             && let Some(string) = self.format_c_string(pointee_addr, pointee_type)
         {
-            return Some(result.value(string));
-        }
+            VariableValue::default().value(string)
+        } else {
+            pointee
+                .zip(pointee_addr)
+                .and_then(|(ty, addr)| self.format(AddrOrValue::Addr(addr), ty, pointee_qualifiers))
+                .unwrap_or_default()
+        };
 
-        let pointee = pointee
-            .zip(pointee_addr)
-            .and_then(|(ty, addr)| self.format(AddrOrValue::Addr(addr), ty, pointee_qualifiers));
-        if let Some(pointee) = pointee {
-            result = result.pointee(pointee);
-        }
-
-        Some(result)
+        // `result` is the formatted pointee. It has its own pointer chain only if the pointee is
+        // a pointer behind a typedef, which the loop above does not follow. Those addresses are
+        // the inner levels, so the outer levels in `addresses` go in front of them.
+        Some(result.ty(name).prepend_pointer_addresses(addresses))
     }
 
     fn format_primitive(
