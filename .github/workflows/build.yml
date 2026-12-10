@@ -19,7 +19,7 @@ jobs:
 
     steps:
       - name: Checkout sources
-        uses: actions/checkout@v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install rust stable toolchain
         run: rustup toolchain install stable --profile minimal --no-self-update
@@ -52,7 +52,7 @@ jobs:
           command -v zstd >/dev/null || { sudo apt-get update -q && sudo apt-get install -y --no-install-recommends zstd; }
           zstd -19 -T0 -q build/symbolicator-Linux-${{ matrix.arch }} -o build/symbolicator-Linux-${{ matrix.arch }}.zst
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: artifact-linux-${{ matrix.arch }}-${{ github.sha }}
           path: build/*
@@ -68,7 +68,7 @@ jobs:
     runs-on: macos-15
     steps:
       - name: Checkout sources
-        uses: actions/checkout@v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install rust stable toolchain
         run: rustup toolchain install stable --profile minimal --target x86_64-apple-darwin --target aarch64-apple-darwin --no-self-update
@@ -115,7 +115,7 @@ jobs:
           cd target/x86_64-apple-darwin/release
           zip -r ../../../build/symbolicator-aarch64-apple-darwin-debug.zip symbolicator.dSYM
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: artifact-mac-${{ github.sha }}
           path: build/*
@@ -128,7 +128,7 @@ jobs:
     runs-on: windows-2022
 
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: recursive
 
@@ -146,7 +146,7 @@ jobs:
           mv symbolicli.exe symbolicli-Windows-x86_64.exe
           mv wasm-split.exe wasm-split-Windows-x86_64.exe
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: artifact-windows-${{ github.sha }}
           path: target/release/*-Windows-x86_64.exe
@@ -159,7 +159,7 @@ jobs:
     runs-on: ubuntu-latest
     needs: [linux, mac, windows]
     steps:
-      - uses: actions/upload-artifact/merge@v4
+      - uses: actions/upload-artifact/merge@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           # Craft expects release assets from github to be a single artifact named after the sha.
           name: ${{ github.sha }}
