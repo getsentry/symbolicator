@@ -61,7 +61,11 @@ pub struct Value {
 
     /// A fully-formatted, source-specific representation of a variable value.
     ///
-    /// This should typically be used for primitive types like integers, booleans, chars.
+    /// Example representations:
+    /// - `bool`: JSON boolean, e.g. `true`
+    /// - `int`, `float`, etc.: JSON number, e.g. `123` or `123.4`
+    /// - `char`: JSON string with the character in single quotes, e.g. `"'x'"`
+    /// - `char*`, `wchar_t*`: JSON string with the string it points to, e.g. `"hello world"`
     #[serde(skip_serializing_if = "Option::is_none")]
     value: Option<JsonValue>,
 
