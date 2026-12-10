@@ -33,6 +33,13 @@ pub enum OutputFormat {
     Compact,
 }
 
+/// A Symbolicator tool that can be invoked through a Sentry endpoint.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+pub enum Tool {
+    /// Retrieves the metadata (system info) of an event's minidump.
+    GetMetadata,
+}
+
 /// Controls whether `symbolicli` will attempt to access a Sentry server.
 #[derive(Clone, Debug)]
 pub enum Mode {
@@ -132,6 +139,14 @@ struct Cli {
     /// Whether to apply source server information embedded in debug files.
     #[arg(long)]
     use_srcsrv: bool,
+
+    /// Invoke a Symbolicator tool on the event through Sentry instead of
+    /// symbolicating it locally.
+    ///
+    /// The event must be given as an event ID. Tool calls are not supported
+    /// in offline mode.
+    #[arg(long, value_enum, conflicts_with = "offline")]
+    tool: Option<Tool>,
 }
 
 #[derive(Clone, Debug, Deserialize, Default)]
@@ -211,6 +226,7 @@ pub struct Settings {
     pub scraping_enabled: bool,
     pub extract_variables: bool,
     pub apply_source_server_info: bool,
+    pub tool: Option<Tool>,
 }
 
 impl Settings {
@@ -229,6 +245,7 @@ impl Settings {
             symbols,
             extract_variables,
             use_srcsrv,
+            tool,
         } = Cli::parse();
 
         let global_config_path = find_global_config_file()?;
@@ -322,6 +339,7 @@ impl Settings {
             scraping_enabled: !no_scrape,
             extract_variables,
             apply_source_server_info: use_srcsrv,
+            tool,
         };
 
         Ok(args)
