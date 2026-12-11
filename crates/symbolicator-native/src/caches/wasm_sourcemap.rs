@@ -1,6 +1,6 @@
 //! Service for retrieving the source maps of WASM modules.
 //!
-//! This service downloads and caches the [`WasmSourceMap`] of a WASM module without DWARF. The
+//! This service downloads and caches the [`SourceMap`] of a WASM module without DWARF. The
 //! map gives the source file and line for each address in the module, and is used instead of
 //! DWARF to build the module's SymCache.
 
@@ -10,7 +10,7 @@ use futures::future::{self, BoxFuture};
 use sentry::{Hub, SentryFutureExt};
 
 use symbolic::common::{ByteView, DebugId};
-use symbolic::debuginfo::wasm_sourcemap::WasmSourceMap;
+use symbolic::debuginfo::wasm_sourcemap::sourcemap::SourceMap;
 use symbolicator_service::caches::CacheVersions;
 use symbolicator_service::caches::versions::WASM_SOURCEMAP_CACHE_VERSIONS;
 use symbolicator_service::caching::{
@@ -22,12 +22,12 @@ use symbolicator_service::types::Scope;
 use symbolicator_sources::{FileType, ObjectId, RemoteFile, SourceConfig};
 use tempfile::NamedTempFile;
 
-/// Handle to a valid [`WasmSourceMap`].
+/// Handle to a valid [`SourceMap`].
 ///
 /// While this handle points to the raw data, this data is guaranteed to be valid, you can
 /// only have this handle if a positive cache existed.
 // Like `Il2cppHandle`, this keeps the raw data instead of the parsed map: the
-// `SecondarySymCacheSources` that hold it need to be `Clone`, and `WasmSourceMap` is not. The map
+// `SecondarySymCacheSources` that hold it need to be `Clone`, and `SourceMap` is not. The map
 // is parsed when the SymCache is written.
 #[derive(Debug, Clone)]
 pub struct WasmSourceMapHandle {
@@ -36,9 +36,9 @@ pub struct WasmSourceMapHandle {
 }
 
 impl WasmSourceMapHandle {
-    /// Parses the [`WasmSourceMap`] from the handle.
-    pub fn source_map(&self) -> Option<WasmSourceMap> {
-        WasmSourceMap::parse(&self.data).ok()
+    /// Parses the [`SourceMap`] from the handle.
+    pub fn source_map(&self) -> Option<SourceMap> {
+        SourceMap::from_slice(&self.data).ok()
     }
 }
 
@@ -63,7 +63,7 @@ impl FetchFileRequest {
 
         let view = ByteView::map_file_ref(temp_file.as_file())?;
 
-        if let Err(e) = WasmSourceMap::parse(&view) {
+        if let Err(e) = SourceMap::from_slice(&view) {
             metric!(counter("services.wasm_sourcemap.loaderror") += 1);
             tracing::debug!(error = %e, "Failed to parse WASM source map");
             return Err(CacheError::Malformed(e.to_string()));
@@ -97,7 +97,7 @@ impl CacheItemRequest for FetchFileRequest {
     }
 }
 
-/// Fetches and caches the [`WasmSourceMap`] of a WASM module.
+/// Fetches and caches the [`SourceMap`] of a WASM module.
 #[derive(Debug, Clone)]
 pub struct WasmSourceMapService {
     cache: Arc<Cacher<FetchFileRequest>>,
@@ -256,21 +256,20 @@ mod tests {
             .expect("source map found");
 
         let map = handle.source_map().expect("cached source map parses");
-        assert_eq!(map.debug_id(), Some(debug_id));
+        assert_eq!(map.get_debug_id(), Some(debug_id));
     }
 
-    /// A map that fails validation is not returned.
+    /// A file that is not a source map is not returned.
     ///
-    /// This uses a JavaScript map with mappings on many generated lines, which
-    /// `WasmSourceMap::parse` rejects. A minified single-line JavaScript map would pass that check,
-    /// so most of the other JavaScript fixtures don't work here.
+    /// Sentry serves the C source of the fixture in place of the map. Whether a valid map belongs
+    /// to the module is checked later, by its debug id, when the SymCache is written.
     #[tokio::test]
     async fn test_fetch_wasm_sourcemap_rejects_invalid_map() {
         test::setup();
         let cache_dir = test::tempdir();
-        let (_srv, source) = wasm_sourcemap_server("10_dart_async_name", |_url, _query| {
+        let (_srv, source) = wasm_sourcemap_server("12_c_minimum_with_inline", |_url, _query| {
             json!([{
-                "id": "out.js.map",
+                "id": "app.c",
                 "symbolType": "wasmsourcemap",
             }])
         });
@@ -344,7 +343,7 @@ mod tests {
 
         let map = handle.source_map().expect("cached source map parses");
         assert_eq!(
-            map.debug_id(),
+            map.get_debug_id(),
             Some(DebugId::from_str("c0ffee00c0ffee00c0ffee00c0ffee00").unwrap())
         );
     }
