@@ -1,0 +1,33 @@
+---
+source: crates/symbolicator-native/tests/integration/symbolication.rs
+expression: response
+---
+stacktraces:
+  - frames:
+      - status: missing_symbol
+        original_index: 0
+        addr_mode: "rel:0"
+        instruction_addr: "0x1d2"
+modules:
+  - debug_status: found
+    features:
+      has_debug_info: false
+      has_unwind_info: false
+      has_symbols: true
+      has_sources: false
+    arch: wasm32
+    type: wasm
+    debug_id: 3b5ea884-827c-57bd-af43-d4aee910713c
+    image_addr: "0x0"
+    candidates:
+      - source: "sentry:project"
+        location: "sentry://project_debug_file/app.wasm"
+        download:
+          status: ok
+          features:
+            has_debug_info: false
+            has_unwind_info: false
+            has_symbols: true
+            has_sources: false
+        debug:
+          status: ok

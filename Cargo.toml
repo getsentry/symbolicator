@@ -135,7 +135,9 @@ serde_yaml = "0.9.14"
 sha-1 = "0.10.0"
 sha2 = "0.10.6"
 sketches-ddsketch = "0.3.0"
-symbolic = { git = "https://github.com/getsentry/symbolic.git", rev = "1f8c15ec8bc10220651d0581f6c12233cbb18c80" }
+# DO NOT MERGE: pinned to the head of getsentry/symbolic#1212, which is not merged yet.
+# Bump to its merge commit before merging this PR.
+symbolic = { git = "https://github.com/getsentry/symbolic.git", rev = "f98c7f8b5af1aac5dc65376980e6b2a6f60a8e13" }
 symbolicator-js = { path = "crates/symbolicator-js" }
 symbolicator-native = { path = "crates/symbolicator-native" }
 symbolicator-proguard = { path = "crates/symbolicator-proguard" }
