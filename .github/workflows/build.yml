@@ -112,7 +112,7 @@ jobs:
           zip -r ../../../build/symbolicator-x86_64-apple-darwin-debug.zip symbolicator.dSYM
           cd ../../../
 
-          cd target/x86_64-apple-darwin/release
+          cd target/aarch64-apple-darwin/release
           zip -r ../../../build/symbolicator-aarch64-apple-darwin-debug.zip symbolicator.dSYM
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
