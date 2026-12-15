@@ -26,9 +26,8 @@ use tempfile::NamedTempFile;
 ///
 /// While this handle points to the raw data, this data is guaranteed to be valid, you can
 /// only have this handle if a positive cache existed.
-// Like `Il2cppHandle`, this keeps the raw data instead of the parsed map: the
-// `SecondarySymCacheSources` that hold it need to be `Clone`, and `SourceMap` is not. The map
-// is parsed when the SymCache is written.
+// Like `Il2cppHandle`, this keeps the raw data, and the map is parsed when the SymCache is
+// written.
 #[derive(Debug, Clone)]
 pub struct WasmSourceMapHandle {
     pub file: RemoteFile,

@@ -137,14 +137,80 @@ async fn symbolicate_wasm_sourcemap_frame(with_map: bool) -> CompletedSymbolicat
 #[tokio::test]
 async fn test_wasm_sourcemap_payload() {
     let response = symbolicate_wasm_sourcemap_frame(true).await;
-    assert_snapshot!(response);
+    insta::assert_yaml_snapshot!(response, @r#"
+        stacktraces:
+          - frames:
+              - status: symbolicated
+                original_index: 0
+                addr_mode: "rel:0"
+                instruction_addr: "0x1d2"
+                symbol: ""
+                sym_addr: "0x1a0"
+                function: ""
+                filename: app.c
+                abs_path: "../app.c"
+                lineno: 6
+        modules:
+          - debug_status: found
+            features:
+              has_debug_info: false
+              has_unwind_info: false
+              has_symbols: true
+              has_sources: false
+            arch: wasm32
+            type: wasm
+            debug_id: 3b5ea884-827c-57bd-af43-d4aee910713c
+            image_addr: "0x0"
+            candidates:
+              - source: "sentry:project"
+                location: "sentry://project_debug_file/app.wasm"
+                download:
+                  status: ok
+                  features:
+                    has_debug_info: false
+                    has_unwind_info: false
+                    has_symbols: true
+                    has_sources: false
+                debug:
+                  status: ok
+    "#);
 }
 
 /// Without its source map, the same frame has no file or line.
 #[tokio::test]
 async fn test_wasm_sourcemap_payload_without_map() {
     let response = symbolicate_wasm_sourcemap_frame(false).await;
-    assert_snapshot!(response);
+    insta::assert_yaml_snapshot!(response, @r#"
+        stacktraces:
+          - frames:
+              - status: missing_symbol
+                original_index: 0
+                addr_mode: "rel:0"
+                instruction_addr: "0x1d2"
+        modules:
+          - debug_status: found
+            features:
+              has_debug_info: false
+              has_unwind_info: false
+              has_symbols: true
+              has_sources: false
+            arch: wasm32
+            type: wasm
+            debug_id: 3b5ea884-827c-57bd-af43-d4aee910713c
+            image_addr: "0x0"
+            candidates:
+              - source: "sentry:project"
+                location: "sentry://project_debug_file/app.wasm"
+                download:
+                  status: ok
+                  features:
+                    has_debug_info: false
+                    has_unwind_info: false
+                    has_symbols: true
+                    has_sources: false
+                debug:
+                  status: ok
+    "#);
 }
 
 #[tokio::test]
