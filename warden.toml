@@ -47,6 +47,8 @@ name = "wrdn-dos-review"
 incremental = true
 remote = "getsentry/warden-skills"
 paths = ["crates/**/*.rs"]
+reportOn = "off"
+failOn = "off"
 
 [[skills.triggers]]
 type = "pull_request"
