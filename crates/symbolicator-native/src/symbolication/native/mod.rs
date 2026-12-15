@@ -120,6 +120,8 @@ pub fn symbolicate_native_frame(
         return Err(FrameStatus::MissingSymbol);
     }
 
+    metric!(distribution("inlinee_chain.length") = rv.len() as f64);
+
     Ok(rv)
 }
 
