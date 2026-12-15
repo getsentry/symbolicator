@@ -17,6 +17,7 @@ axum-server = { workspace = true }
 clap = { workspace = true }
 console = { workspace = true }
 futures = { workspace = true }
+hex = { workspace = true }
 hostname = { workspace = true }
 humantime = { workspace = true }
 rustls = { workspace = true }

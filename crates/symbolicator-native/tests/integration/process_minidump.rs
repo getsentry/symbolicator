@@ -122,3 +122,54 @@ async fn test_minidump_attachment_download() {
 
     assert_snapshot!(response.unwrap());
 }
+
+async fn get_minidump_memory(path: &str, addr: u64, size: usize) -> Option<Vec<u8>> {
+    let (symbolication, _cache_dir) = setup_service(|_| ());
+
+    let minidump = read_fixture(path);
+    let mut minidump_file = tempfile().unwrap();
+    minidump_file.write_all(&minidump).unwrap();
+
+    symbolication
+        .get_minidump_memory(
+            &Scope::Global,
+            AttachmentFile::Local(minidump_file),
+            false,
+            addr,
+            size,
+        )
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn test_minidump_memory_range() {
+    // Look up a captured region directly with rust-minidump, so the test does not depend on
+    // hardcoded addresses from the fixture.
+    let minidump = minidump::Minidump::read(read_fixture("linux.dmp")).unwrap();
+    let memory = minidump.get_memory().unwrap();
+    let region = memory.by_addr().next().unwrap();
+    let base = region.base_address();
+    let region_size = region.size() as usize;
+    assert!(region_size >= 16);
+    let expected_small = match region {
+        minidump::UnifiedMemory::Memory(r) => r.bytes[4..12].to_vec(),
+        minidump::UnifiedMemory::Memory64(r) => r.bytes[4..12].to_vec(),
+    };
+    let expected_large = match region {
+        minidump::UnifiedMemory::Memory(r) => r.bytes[4..region_size].to_vec(),
+        minidump::UnifiedMemory::Memory64(r) => r.bytes[4..region_size].to_vec(),
+    };
+
+    // A range inside a captured region returns exactly those bytes.
+    let bytes = get_minidump_memory("linux.dmp", base + 4, 8).await;
+    assert_eq!(bytes, Some(expected_small));
+
+    // A range running past the end of the region returns only what is available.
+    let bytes = get_minidump_memory("linux.dmp", base + 4, region_size).await;
+    assert_eq!(bytes, Some(expected_large));
+
+    // An address outside of any captured region is not captured.
+    let bytes = get_minidump_memory("linux.dmp", 0, 8).await;
+    assert_eq!(bytes, None);
+}

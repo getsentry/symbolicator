@@ -3,6 +3,7 @@ use symbolicator_native::interface::CompletedSymbolicationResponse;
 
 use crate::service::{CompletedResponse, SymbolicationResponse};
 
+pub mod get_memory_range;
 pub mod get_metadata;
 
 // Errors common to most invocations.
