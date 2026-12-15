@@ -1429,7 +1429,7 @@ dependencies = [
  "libc",
  "option-ext",
  "redox_users 0.5.2",
- "windows-sys 0.60.2",
+ "windows-sys 0.61.0",
 ]
 
 [[package]]
@@ -1518,7 +1518,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.0",
 ]
 
 [[package]]
@@ -2455,7 +2455,7 @@ checksum = "e04d7f318608d35d4b61ddd75cbdaee86b023ebe2bd5a66ee0915f0bf93095a9"
 dependencies = [
  "hermit-abi",
  "libc",
- "windows-sys 0.52.0",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -3794,7 +3794,7 @@ dependencies = [
  "once_cell",
  "socket2 0.6.5",
  "tracing",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.0",
 ]
 
 [[package]]
@@ -4150,7 +4150,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.0",
 ]
 
 [[package]]
@@ -4218,7 +4218,7 @@ dependencies = [
  "security-framework",
  "security-framework-sys",
  "webpki-root-certs",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.0",
 ]
 
 [[package]]
@@ -4797,7 +4797,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c3d1e2c7f27f8d4cb10542a02c49005dbd6e93095799d6f3be745fae9f8fedd4"
 dependencies = [
  "libc",
- "windows-sys 0.60.2",
+ "windows-sys 0.61.0",
 ]
 
 [[package]]
@@ -4856,7 +4856,7 @@ dependencies = [
  "cfg-if",
  "libc",
  "psm",
- "windows-sys 0.52.0",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -5019,7 +5019,7 @@ dependencies = [
 [[package]]
 name = "symbolic"
 version = "14.0.0-alpha.7"
-source = "git+https://github.com/getsentry/symbolic.git?rev=890c845e67c67677a1c9e4321160e73309e73ee1#890c845e67c67677a1c9e4321160e73309e73ee1"
+source = "git+https://github.com/getsentry/symbolic.git?rev=b393c58a482ac0bc7504d91749f974b210e9ceb7#b393c58a482ac0bc7504d91749f974b210e9ceb7"
 dependencies = [
  "symbolic-cfi",
  "symbolic-common",
@@ -5034,7 +5034,7 @@ dependencies = [
 [[package]]
 name = "symbolic-cfi"
 version = "14.0.0-alpha.7"
-source = "git+https://github.com/getsentry/symbolic.git?rev=890c845e67c67677a1c9e4321160e73309e73ee1#890c845e67c67677a1c9e4321160e73309e73ee1"
+source = "git+https://github.com/getsentry/symbolic.git?rev=b393c58a482ac0bc7504d91749f974b210e9ceb7#b393c58a482ac0bc7504d91749f974b210e9ceb7"
 dependencies = [
  "symbolic-common",
  "symbolic-debuginfo",
@@ -5044,7 +5044,7 @@ dependencies = [
 [[package]]
 name = "symbolic-common"
 version = "14.0.0-alpha.7"
-source = "git+https://github.com/getsentry/symbolic.git?rev=890c845e67c67677a1c9e4321160e73309e73ee1#890c845e67c67677a1c9e4321160e73309e73ee1"
+source = "git+https://github.com/getsentry/symbolic.git?rev=b393c58a482ac0bc7504d91749f974b210e9ceb7#b393c58a482ac0bc7504d91749f974b210e9ceb7"
 dependencies = [
  "debugid",
  "memmap2",
@@ -5057,7 +5057,7 @@ dependencies = [
 [[package]]
 name = "symbolic-debuginfo"
 version = "14.0.0-alpha.7"
-source = "git+https://github.com/getsentry/symbolic.git?rev=890c845e67c67677a1c9e4321160e73309e73ee1#890c845e67c67677a1c9e4321160e73309e73ee1"
+source = "git+https://github.com/getsentry/symbolic.git?rev=b393c58a482ac0bc7504d91749f974b210e9ceb7#b393c58a482ac0bc7504d91749f974b210e9ceb7"
 dependencies = [
  "bitflags",
  "debugid",
@@ -5093,7 +5093,7 @@ dependencies = [
 [[package]]
 name = "symbolic-demangle"
 version = "14.0.0-alpha.7"
-source = "git+https://github.com/getsentry/symbolic.git?rev=890c845e67c67677a1c9e4321160e73309e73ee1#890c845e67c67677a1c9e4321160e73309e73ee1"
+source = "git+https://github.com/getsentry/symbolic.git?rev=b393c58a482ac0bc7504d91749f974b210e9ceb7#b393c58a482ac0bc7504d91749f974b210e9ceb7"
 dependencies = [
  "bitflags",
  "cc",
@@ -5107,7 +5107,7 @@ dependencies = [
 [[package]]
 name = "symbolic-il2cpp"
 version = "14.0.0-alpha.7"
-source = "git+https://github.com/getsentry/symbolic.git?rev=890c845e67c67677a1c9e4321160e73309e73ee1#890c845e67c67677a1c9e4321160e73309e73ee1"
+source = "git+https://github.com/getsentry/symbolic.git?rev=b393c58a482ac0bc7504d91749f974b210e9ceb7#b393c58a482ac0bc7504d91749f974b210e9ceb7"
 dependencies = [
  "indexmap",
  "serde_json",
@@ -5118,7 +5118,7 @@ dependencies = [
 [[package]]
 name = "symbolic-ppdb"
 version = "14.0.0-alpha.7"
-source = "git+https://github.com/getsentry/symbolic.git?rev=890c845e67c67677a1c9e4321160e73309e73ee1#890c845e67c67677a1c9e4321160e73309e73ee1"
+source = "git+https://github.com/getsentry/symbolic.git?rev=b393c58a482ac0bc7504d91749f974b210e9ceb7#b393c58a482ac0bc7504d91749f974b210e9ceb7"
 dependencies = [
  "flate2",
  "indexmap",
@@ -5133,7 +5133,7 @@ dependencies = [
 [[package]]
 name = "symbolic-sourcemapcache"
 version = "14.0.0-alpha.7"
-source = "git+https://github.com/getsentry/symbolic.git?rev=890c845e67c67677a1c9e4321160e73309e73ee1#890c845e67c67677a1c9e4321160e73309e73ee1"
+source = "git+https://github.com/getsentry/symbolic.git?rev=b393c58a482ac0bc7504d91749f974b210e9ceb7#b393c58a482ac0bc7504d91749f974b210e9ceb7"
 dependencies = [
  "itertools",
  "js-source-scopes",
@@ -5147,7 +5147,7 @@ dependencies = [
 [[package]]
 name = "symbolic-symcache"
 version = "14.0.0-alpha.7"
-source = "git+https://github.com/getsentry/symbolic.git?rev=890c845e67c67677a1c9e4321160e73309e73ee1#890c845e67c67677a1c9e4321160e73309e73ee1"
+source = "git+https://github.com/getsentry/symbolic.git?rev=b393c58a482ac0bc7504d91749f974b210e9ceb7#b393c58a482ac0bc7504d91749f974b210e9ceb7"
 dependencies = [
  "hashbrown 0.17.1",
  "indexmap",
@@ -5534,7 +5534,7 @@ dependencies = [
  "getrandom 0.3.3",
  "once_cell",
  "rustix",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.0",
 ]
 
 [[package]]
@@ -6343,7 +6343,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.48.0",
+ "windows-sys 0.61.0",
 ]
 
 [[package]]
@@ -6826,7 +6826,7 @@ dependencies = [
  "memchr",
  "nix",
  "typed-path",
- "windows-sys 0.60.2",
+ "windows-sys 0.61.0",
  "zeroize",
  "zopfli",
 ]

@@ -135,7 +135,7 @@ serde_yaml = "0.9.14"
 sha-1 = "0.10.0"
 sha2 = "0.10.6"
 sketches-ddsketch = "0.3.0"
-symbolic = { git = "https://github.com/getsentry/symbolic.git", rev = "890c845e67c67677a1c9e4321160e73309e73ee1" }
+symbolic = { git = "https://github.com/getsentry/symbolic.git", rev = "b393c58a482ac0bc7504d91749f974b210e9ceb7" }
 symbolicator-js = { path = "crates/symbolicator-js" }
 symbolicator-native = { path = "crates/symbolicator-native" }
 symbolicator-proguard = { path = "crates/symbolicator-proguard" }

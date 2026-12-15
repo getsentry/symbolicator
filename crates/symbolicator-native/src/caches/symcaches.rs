@@ -9,7 +9,7 @@ use symbolicator_service::caches::CacheVersions;
 use tempfile::NamedTempFile;
 
 use symbolic::common::{AccessPattern, ByteView, SelfCell};
-use symbolic::debuginfo::wasm::WasmObject;
+use symbolic::debuginfo::Object;
 use symbolic::debuginfo::wasm_sourcemap::WasmSourceMapObject;
 use symbolic::symcache::{SymCache, SymCacheConverter};
 use symbolicator_service::caches::versions::SYMCACHE_VERSIONS;
@@ -318,17 +318,17 @@ fn write_symcache(
         converter.add_transformer(linemapping);
     }
 
-    let wasm_sourcemap_object = match secondary_sources.wasm_sourcemap_handle.as_ref() {
-        Some(handle) => {
+    // A source map is only fetched for a WASM module, which is already parsed here.
+    let wasm_sourcemap_object = match (
+        symbolic_object,
+        secondary_sources.wasm_sourcemap_handle.as_ref(),
+    ) {
+        (Object::Wasm(module), Some(handle)) => {
             let map = handle.source_map().ok_or_else(|| {
                 tracing::error!("cached wasm sourcemap should have been parsable");
                 CacheError::InternalError
             })?;
-            let module = WasmObject::parse(object_handle.data()).map_err(|e| {
-                tracing::error!(error = %e, "Failed to parse WASM module for source map");
-                CacheError::Malformed(e.to_string())
-            })?;
-            match WasmSourceMapObject::new(module, map) {
+            match WasmSourceMapObject::new(module.clone(), map) {
                 Ok(wasm_object) => Some(wasm_object),
                 Err(e) => {
                     tracing::warn!(error = %e, "Ignoring WASM source map that does not match the module");
@@ -336,7 +336,7 @@ fn write_symcache(
                 }
             }
         }
-        None => None,
+        _ => None,
     };
 
     let result = match &wasm_sourcemap_object {
