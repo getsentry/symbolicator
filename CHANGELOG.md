@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 26.12.0
 
 ### Features
 
