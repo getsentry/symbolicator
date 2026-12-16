@@ -6,7 +6,7 @@ version = "0.0.0"
 
 [dependency-groups]
 dev = [
-    "devservices>=1.6.0",
+    "devservices>=1.6.1",
     "mkdocs>=1.6.1",
     "mkdocs-material>=9.6.17",
     "prek>=0.5.10",
