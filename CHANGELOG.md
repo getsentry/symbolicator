@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Features
+
+- Symbolicate WebAssembly frames with a source map (`.wasm.map`) uploaded as a debug file, for modules built without DWARF, such as by Emscripten with `-gsource-map` or by dart2wasm. ([#2229](https://github.com/getsentry/symbolicator/pull/2229), [#2251](https://github.com/getsentry/symbolicator/pull/2251))
+
 ## 26.12.0
 
 ### Features
