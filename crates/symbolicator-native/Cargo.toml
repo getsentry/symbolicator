@@ -29,6 +29,7 @@ symbolic = { workspace = true, features = [
     "symcache",
     "il2cpp",
     "ppdb",
+    "wasm-sourcemap",
 ] }
 symbolicator-service = { workspace = true }
 symbolicator-sources = { workspace = true }

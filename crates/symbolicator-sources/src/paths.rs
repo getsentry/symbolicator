@@ -206,6 +206,7 @@ fn get_native_paths(filetype: FileType, identifier: &ObjectId) -> Vec<String> {
         FileType::UuidMap => Vec::new(),
         FileType::BcSymbolMap => Vec::new(),
         FileType::Il2cpp => Vec::new(),
+        FileType::WasmSourceMap => Vec::new(),
         FileType::Proguard => Vec::new(),
     }
 }
@@ -284,6 +285,7 @@ fn get_symstore_path(
         FileType::UuidMap => None,
         FileType::BcSymbolMap => None,
         FileType::Il2cpp => None,
+        FileType::WasmSourceMap => None,
         FileType::Proguard => None,
     }
 }
@@ -331,6 +333,7 @@ fn get_debuginfod_path(filetype: FileType, identifier: &ObjectId) -> Option<Stri
         FileType::UuidMap => None,
         FileType::BcSymbolMap => None,
         FileType::Il2cpp => None,
+        FileType::WasmSourceMap => None,
         FileType::Proguard => None,
     }
 }
@@ -343,7 +346,10 @@ fn get_debuginfod_path(filetype: FileType, identifier: &ObjectId) -> Option<Stri
 fn get_search_target_id(filetype: FileType, identifier: &ObjectId) -> Option<Cow<'_, str>> {
     match filetype {
         // For these we fall back to the identifier's object type.
-        FileType::SourceBundle | FileType::Breakpad | FileType::Il2cpp => {
+        FileType::SourceBundle
+        | FileType::Breakpad
+        | FileType::Il2cpp
+        | FileType::WasmSourceMap => {
             let filetype = match identifier.object_type {
                 ObjectType::Elf => FileType::ElfCode,
                 ObjectType::Macho => FileType::MachCode,
@@ -405,6 +411,7 @@ fn get_unified_path(filetype: FileType, identifier: &ObjectId) -> Option<String>
         FileType::UuidMap => "uuidmap",
         FileType::BcSymbolMap => "bcsymbolmap",
         FileType::Il2cpp => "il2cpp",
+        FileType::WasmSourceMap => "wasmsourcemap",
         FileType::Proguard => "proguard",
     };
 
@@ -714,6 +721,7 @@ mod tests {
         path_test!(FileType::MachDebug, MACHO_OBJECT_ID, @"67/e9247c814e392ba027dbde6748fcbf/debuginfo");
         path_test!(FileType::WasmDebug, WASM_OBJECT_ID, @"67/e9247c814e392ba027dbde6748fcbf/debuginfo");
         path_test!(FileType::WasmCode, WASM_OBJECT_ID, @"67/e9247c814e392ba027dbde6748fcbf/executable");
+        path_test!(FileType::WasmSourceMap, WASM_OBJECT_ID, @"67/e9247c814e392ba027dbde6748fcbf/wasmsourcemap");
         path_test!(FileType::Breakpad, MACHO_OBJECT_ID, @"67/e9247c814e392ba027dbde6748fcbf/breakpad");
         path_test!(FileType::SourceBundle, MACHO_OBJECT_ID, @"67/e9247c814e392ba027dbde6748fcbf/sourcebundle");
         path_test!(FileType::ElfCode, ELF_OBJECT_ID, @"df/b85de42daffd09640c8fe377d572de3e168920/executable");

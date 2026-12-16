@@ -250,6 +250,15 @@ pub const IL2CPP_CACHE_VERSIONS: CacheVersions = CacheVersions {
     previous: &[CacheVersion::new(1, CachePathFormat::V1)],
 };
 
+/// WASM source map cache, with the following versions:
+///
+/// - `1`: Initial version.
+pub const WASM_SOURCEMAP_CACHE_VERSIONS: CacheVersions = CacheVersions {
+    current: CacheVersion::new(1, CachePathFormat::V2),
+    fallbacks: &[],
+    previous: &[],
+};
+
 /// Bitcode / Auxdif (plist / bcsymbolmap) cache, with the following versions:
 ///
 /// - `2`: Restructuring the cache directory format.

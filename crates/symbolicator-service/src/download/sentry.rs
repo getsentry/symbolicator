@@ -68,6 +68,7 @@ impl From<FileType> for SentryFileType {
             FileType::UuidMap => Self::UuidMap,
             FileType::BcSymbolMap => Self::BcSymbolMap,
             FileType::Il2cpp => Self::Il2cpp,
+            FileType::WasmSourceMap => Self::WasmSourceMap,
             FileType::Proguard => Self::Proguard,
         }
     }
@@ -343,5 +344,12 @@ mod tests {
             uri,
             RemoteFileUri::new("sentry://project_debug_file/abc123")
         );
+    }
+
+    #[test]
+    fn wasm_source_map_only_matches_when_requested() {
+        assert!(SentryFileType::WasmSourceMap.matches(&[FileType::WasmSourceMap]));
+        assert!(!SentryFileType::WasmSourceMap.matches(FileType::all()));
+        assert!(!SentryFileType::Wasm.matches(&[FileType::WasmSourceMap]));
     }
 }
