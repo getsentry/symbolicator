@@ -244,12 +244,12 @@ pub fn join_paths(base: &str, right: &str) -> String {
     final_path
 }
 
-// XXX: Only drop parts that never take part in the match. Sentry normalizes the rest in
-// `extract_file_stem` in getsentry/sentry (`src/sentry/api/endpoints/artifact_lookup.py`).
 /// Returns the part of `abs_path` that is sent to Sentry to look up artifacts by URL.
 ///
 /// This drops the query string, the fragment, and the hostname (or leading tilde).
 pub fn lookup_path(abs_path: &str) -> &str {
+    // XXX: Only drop parts that never take part in the match. Sentry normalizes the rest in
+    // `extract_file_stem` in getsentry/sentry (`src/sentry/api/endpoints/artifact_lookup.py`).
     // The query string can contain a URL, so drop it before the hostname.
     let path = abs_path.split(['?', '#']).next().unwrap_or(abs_path);
     strip_hostname(path)

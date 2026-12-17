@@ -254,14 +254,14 @@ async fn lookup(
     Json(out.into())
 }
 
-// XXX: Also change `extract_file_stem` in getsentry/sentry
-// (`src/sentry/api/endpoints/artifact_lookup.py`).
 /// Extracts a "file stem" from a path, like Sentry does for the `url` of a lookup.
 /// This is the `"/path/to/file"` in `"./path/to/file.min.js?foo=bar"`.
 ///
 /// Sentry matches the stem as a substring of the stored artifact paths. This server indexes the
 /// stems of the artifacts instead, so it finds a file under all of its URLs, and its source map.
 fn extract_file_stem(path: &str) -> String {
+    // XXX: Keep in sync with `extract_file_stem` in getsentry/sentry
+    // (`src/sentry/api/endpoints/artifact_lookup.py`).
     let path = strip_hostname(path);
 
     path.rsplit_once('/')
