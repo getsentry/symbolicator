@@ -57,7 +57,8 @@ use crate::interface::{
 use crate::metrics::JsMetrics;
 use crate::sourcemap_cache::{FetchSourceMapCacheInternal, SourceMapContents};
 use crate::utils::{
-    cache_busting_key, get_release_file_candidate_urls, join_paths, resolve_sourcemap_url,
+    cache_busting_key, get_release_file_candidate_urls, join_paths, lookup_path,
+    resolve_sourcemap_url,
 };
 
 pub type OwnedSourceMapCache = SelfCell<ByteView<'static>, SourceMapCache<'static>>;
@@ -1149,7 +1150,7 @@ impl ArtifactFetcher {
             debug_ids.insert(debug_id);
         }
         if let Some(abs_path) = key.abs_path() {
-            abs_paths.insert(abs_path.to_owned());
+            abs_paths.insert(lookup_path(abs_path).to_owned());
         }
 
         self.query_sentry_for_files(debug_ids, abs_paths).await

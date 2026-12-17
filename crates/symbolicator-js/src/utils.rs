@@ -244,6 +244,17 @@ pub fn join_paths(base: &str, right: &str) -> String {
     final_path
 }
 
+// XXX: Only drop parts that never take part in the match. Sentry normalizes the rest in
+// `extract_file_stem` in getsentry/sentry (`src/sentry/api/endpoints/artifact_lookup.py`).
+/// Returns the part of `abs_path` that is sent to Sentry to look up artifacts by URL.
+///
+/// This drops the query string, the fragment, and the hostname (or leading tilde).
+pub fn lookup_path(abs_path: &str) -> &str {
+    // The query string can contain a URL, so drop it before the hostname.
+    let path = abs_path.split(['?', '#']).next().unwrap_or(abs_path);
+    strip_hostname(path)
+}
+
 /// Strips the hostname (or leading tilde) from the `path` and returns the path following the
 /// hostname, with a leading `/`.
 pub fn strip_hostname(path: &str) -> &str {
@@ -337,6 +348,27 @@ mod tests {
         assert_eq!(
             strip_hostname("https://example.com/some/path/file.js"),
             "/some/path/file.js"
+        );
+    }
+
+    #[test]
+    fn test_lookup_path() {
+        assert_eq!(
+            lookup_path("https://example.com/assets/bundle.min.js?foo=1#wat"),
+            "/assets/bundle.min.js"
+        );
+        assert_eq!(lookup_path("~/assets/bundle.js#wat"), "/assets/bundle.js");
+        assert_eq!(
+            lookup_path("app:///_next/server/pages/_error.js"),
+            "/_next/server/pages/_error.js"
+        );
+        assert_eq!(
+            lookup_path("https://example.com/app.js?r=https://cdn.example.com/vendor.js"),
+            "/app.js"
+        );
+        assert_eq!(
+            lookup_path("https://例子.中国/路径/文件.js?v=✨"),
+            "/路径/文件.js"
         );
     }
 
