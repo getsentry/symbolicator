@@ -257,49 +257,6 @@ pub fn strip_hostname(path: &str) -> &str {
     path
 }
 
-/// Extracts a "file stem" from a path.
-/// This is the `"/path/to/file"` in `"./path/to/file.min.js?foo=bar"`.
-/// We use the most generic variant instead here, as server-side filtering is using a partial
-/// match on the whole artifact path, thus `index.js` will be fetched no matter it's stored
-/// as `~/index.js`, `~/index.js?foo=bar`, `http://example.com/index.js`,
-/// or `http://example.com/index.js?foo=bar`.
-// NOTE: We do want a leading slash to be included, eg. `/bundle/app.js` or `/index.js`,
-// as it's not possible to use artifacts without proper host or `~/` wildcard.
-pub fn extract_file_stem(path: &str) -> String {
-    let path = strip_hostname(path);
-
-    path.rsplit_once('/')
-        .map(|(prefix, name)| {
-            // trim query strings and fragments
-            let name = name.split_once('?').map(|(name, _)| name).unwrap_or(name);
-            let name = name.split_once('#').map(|(name, _)| name).unwrap_or(name);
-
-            // then, trim all the suffixes as often as they occurr
-            let name = trim_all_end_matches(name, FILE_SUFFIX_PATTERNS);
-
-            format!("{prefix}/{name}")
-        })
-        .unwrap_or(path.to_owned())
-}
-
-const FILE_SUFFIX_PATTERNS: &[&str] = &[
-    ".min", ".js", ".map", ".cjs", ".mjs", ".ts", ".d", ".jsx", ".tsx",
-];
-
-/// Trims the different `patterns` from the end of the `input` string as often as possible.
-pub fn trim_all_end_matches<'a>(mut input: &'a str, patterns: &[&str]) -> &'a str {
-    loop {
-        let mut trimmed = input;
-        for pattern in patterns {
-            trimmed = trimmed.trim_end_matches(pattern);
-        }
-        if trimmed == input {
-            return trimmed;
-        }
-        input = trimmed;
-    }
-}
-
 /// Transforms a full absolute url into 2 or 4 generalized options.
 // Based on `ReleaseFile.normalize`, see:
 // https://github.com/getsentry/sentry/blob/master/src/sentry/models/releasefile.py
@@ -428,40 +385,6 @@ mod tests {
         ];
         let actual: Vec<_> = get_release_file_candidate_urls(url).collect();
         assert_eq!(&actual, expected);
-    }
-
-    #[test]
-    fn test_extract_file_stem() {
-        let url = "https://example.com/bundle.js";
-        assert_eq!(extract_file_stem(url), "/bundle");
-
-        let url = "https://example.com/bundle.min.js";
-        assert_eq!(extract_file_stem(url), "/bundle");
-
-        let url = "https://example.com/assets/bundle.js";
-        assert_eq!(extract_file_stem(url), "/assets/bundle");
-
-        let url = "https://example.com/assets/bundle.min.js";
-        assert_eq!(extract_file_stem(url), "/assets/bundle");
-
-        let url = "https://example.com/assets/bundle.min.js?foo=1&bar=baz";
-        assert_eq!(extract_file_stem(url), "/assets/bundle");
-
-        let url = "https://example.com/assets/bundle.min.js#wat";
-        assert_eq!(extract_file_stem(url), "/assets/bundle");
-
-        let url = "https://example.com/assets/bundle.min.js?foo=1&bar=baz#wat";
-        assert_eq!(extract_file_stem(url), "/assets/bundle");
-
-        // app:// urls
-        assert_eq!(
-            extract_file_stem("app:///_next/server/pages/_error.js"),
-            "/_next/server/pages/_error"
-        );
-        assert_eq!(
-            extract_file_stem("app:///polyfills.e9f8f1606b76a9c9.js"),
-            "/polyfills.e9f8f1606b76a9c9"
-        );
     }
 
     #[test]

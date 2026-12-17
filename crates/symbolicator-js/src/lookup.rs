@@ -57,8 +57,7 @@ use crate::interface::{
 use crate::metrics::JsMetrics;
 use crate::sourcemap_cache::{FetchSourceMapCacheInternal, SourceMapContents};
 use crate::utils::{
-    cache_busting_key, extract_file_stem, get_release_file_candidate_urls, join_paths,
-    resolve_sourcemap_url,
+    cache_busting_key, get_release_file_candidate_urls, join_paths, resolve_sourcemap_url,
 };
 
 pub type OwnedSourceMapCache = SelfCell<ByteView<'static>, SourceMapCache<'static>>;
@@ -1139,25 +1138,24 @@ impl ArtifactFetcher {
         })
     }
 
-    /// Queries the Sentry API for a single file (by its [`DebugId`] and file stem).
+    /// Queries the Sentry API for a single file (by its [`DebugId`] and `abs_path`).
     ///
     /// Returns `true` if any new data was made available through this API request.
     #[tracing::instrument(skip(self))]
     async fn query_sentry_for_file(&mut self, key: &FileKey) -> bool {
         let mut debug_ids = BTreeSet::new();
-        let mut file_stems = BTreeSet::new();
+        let mut abs_paths = BTreeSet::new();
         if let Some(debug_id) = key.debug_id() {
             debug_ids.insert(debug_id);
         }
-        if let Some(url) = key.abs_path() {
-            let stem = extract_file_stem(url);
-            file_stems.insert(stem);
+        if let Some(abs_path) = key.abs_path() {
+            abs_paths.insert(abs_path.to_owned());
         }
 
-        self.query_sentry_for_files(debug_ids, file_stems).await
+        self.query_sentry_for_files(debug_ids, abs_paths).await
     }
 
-    /// Queries the Sentry API for a bunch of [`DebugId`]s and file stems.
+    /// Queries the Sentry API for a bunch of [`DebugId`]s and `abs_path`s.
     ///
     /// This will also download all referenced [`ArtifactBundle`]s directly and persist them for
     /// later access.
@@ -1168,11 +1166,11 @@ impl ArtifactFetcher {
     async fn query_sentry_for_files(
         &mut self,
         debug_ids: BTreeSet<DebugId>,
-        file_stems: BTreeSet<String>,
+        abs_paths: BTreeSet<String>,
     ) -> bool {
         if debug_ids.is_empty() {
-            // `file_stems` only make sense in combination with a `release`.
-            if file_stems.is_empty() || self.release.is_none() {
+            // `abs_paths` only make sense in combination with a `release`.
+            if abs_paths.is_empty() || self.release.is_none() {
                 // FIXME: this should really not happen, but I just observed it.
                 // The callers should better validate the args in that case?
                 return false;
@@ -1185,7 +1183,7 @@ impl ArtifactFetcher {
             .lookup_js_artifacts(
                 self.source.clone(),
                 debug_ids,
-                file_stems,
+                abs_paths,
                 self.release.as_deref(),
                 self.dist.as_deref(),
             )

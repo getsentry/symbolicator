@@ -144,7 +144,7 @@ impl Index {
                         continue;
                     };
 
-                    let url = symbolicator_js::extract_file_stem(url);
+                    let url = extract_file_stem(url);
 
                     out.by_url
                         .entry(ReleaseDistUrl {
@@ -233,7 +233,7 @@ async fn lookup(
             .get(&ReleaseDistUrl {
                 release: release.clone(),
                 dist: dist.clone(),
-                url: url.clone(),
+                url: extract_file_stem(&url).into(),
             })
             .into_iter()
             .flat_map(|s| s.iter().cloned())
@@ -252,6 +252,58 @@ async fn lookup(
     }
 
     Json(out.into())
+}
+
+/// Extracts a "file stem" from a path, like Sentry does for the `url` of a lookup.
+/// This is the `"/path/to/file"` in `"./path/to/file.min.js?foo=bar"`.
+///
+/// Sentry matches the stem as a substring of the stored artifact paths. This server indexes the
+/// stems of the artifacts instead, so it finds a file under all of its URLs, and its source map.
+fn extract_file_stem(path: &str) -> String {
+    let path = strip_hostname(path);
+
+    path.rsplit_once('/')
+        .map(|(prefix, name)| {
+            // trim query strings and fragments
+            let name = name.split_once('?').map(|(name, _)| name).unwrap_or(name);
+            let name = name.split_once('#').map(|(name, _)| name).unwrap_or(name);
+
+            // then, trim all the suffixes as often as they occurr
+            let name = trim_all_end_matches(name, FILE_SUFFIX_PATTERNS);
+
+            format!("{prefix}/{name}")
+        })
+        .unwrap_or(path.to_owned())
+}
+
+const FILE_SUFFIX_PATTERNS: &[&str] = &[
+    ".min", ".js", ".map", ".cjs", ".mjs", ".ts", ".d", ".jsx", ".tsx",
+];
+
+/// Strips the hostname (or leading tilde) from the `path`.
+fn strip_hostname(path: &str) -> &str {
+    if let Some(after_tilde) = path.strip_prefix('~') {
+        return after_tilde;
+    }
+
+    if let Some((_scheme, rest)) = path.split_once("://") {
+        return rest.find('/').map(|idx| &rest[idx..]).unwrap_or(rest);
+    }
+    path
+}
+
+/// Trims the different `patterns` from the end of the `input` string as often as possible.
+fn trim_all_end_matches<'a>(mut input: &'a str, patterns: &[&str]) -> &'a str {
+    loop {
+        let mut trimmed = input;
+        for pattern in patterns {
+            trimmed = trimmed.trim_end_matches(pattern);
+        }
+        if trimmed == input {
+            return trimmed;
+        }
+        input = trimmed;
+    }
 }
 
 #[cfg(test)]
@@ -281,6 +333,40 @@ mod tests {
                 .unwrap()
                 .status()
                 .is_success()
+        );
+    }
+
+    #[test]
+    fn test_extract_file_stem() {
+        let url = "https://example.com/bundle.js";
+        assert_eq!(extract_file_stem(url), "/bundle");
+
+        let url = "https://example.com/bundle.min.js";
+        assert_eq!(extract_file_stem(url), "/bundle");
+
+        let url = "https://example.com/assets/bundle.js";
+        assert_eq!(extract_file_stem(url), "/assets/bundle");
+
+        let url = "https://example.com/assets/bundle.min.js";
+        assert_eq!(extract_file_stem(url), "/assets/bundle");
+
+        let url = "https://example.com/assets/bundle.min.js?foo=1&bar=baz";
+        assert_eq!(extract_file_stem(url), "/assets/bundle");
+
+        let url = "https://example.com/assets/bundle.min.js#wat";
+        assert_eq!(extract_file_stem(url), "/assets/bundle");
+
+        let url = "https://example.com/assets/bundle.min.js?foo=1&bar=baz#wat";
+        assert_eq!(extract_file_stem(url), "/assets/bundle");
+
+        // app:// urls
+        assert_eq!(
+            extract_file_stem("app:///_next/server/pages/_error.js"),
+            "/_next/server/pages/_error"
+        );
+        assert_eq!(
+            extract_file_stem("app:///polyfills.e9f8f1606b76a9c9.js"),
+            "/polyfills.e9f8f1606b76a9c9"
         );
     }
 }
