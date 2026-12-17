@@ -259,6 +259,9 @@ async fn lookup(
 ///
 /// Sentry matches the stem as a substring of the stored artifact paths. This server indexes the
 /// stems of the artifacts instead, so it finds a file under all of its URLs, and its source map.
+///
+/// Keep this in sync with `extract_file_stem` in Sentry:
+/// <https://github.com/getsentry/sentry/blob/master/src/sentry/api/endpoints/artifact_lookup.py>
 fn extract_file_stem(path: &str) -> String {
     let path = strip_hostname(path);
 
