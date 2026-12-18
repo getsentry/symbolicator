@@ -244,6 +244,17 @@ pub fn join_paths(base: &str, right: &str) -> String {
     final_path
 }
 
+/// Returns the part of `abs_path` that is sent to Sentry to look up artifacts by URL.
+///
+/// This drops the query string, the fragment, and the hostname (or leading tilde).
+pub fn lookup_path(abs_path: &str) -> &str {
+    // XXX: Only drop parts that never take part in the match. Sentry normalizes the rest in
+    // `extract_file_stem` in getsentry/sentry (`src/sentry/api/endpoints/artifact_lookup.py`).
+    // The query string can contain a URL, so drop it before the hostname.
+    let path = abs_path.split(['?', '#']).next().unwrap_or(abs_path);
+    strip_hostname(path)
+}
+
 /// Strips the hostname (or leading tilde) from the `path` and returns the path following the
 /// hostname, with a leading `/`.
 pub fn strip_hostname(path: &str) -> &str {
@@ -255,49 +266,6 @@ pub fn strip_hostname(path: &str) -> &str {
         return rest.find('/').map(|idx| &rest[idx..]).unwrap_or(rest);
     }
     path
-}
-
-/// Extracts a "file stem" from a path.
-/// This is the `"/path/to/file"` in `"./path/to/file.min.js?foo=bar"`.
-/// We use the most generic variant instead here, as server-side filtering is using a partial
-/// match on the whole artifact path, thus `index.js` will be fetched no matter it's stored
-/// as `~/index.js`, `~/index.js?foo=bar`, `http://example.com/index.js`,
-/// or `http://example.com/index.js?foo=bar`.
-// NOTE: We do want a leading slash to be included, eg. `/bundle/app.js` or `/index.js`,
-// as it's not possible to use artifacts without proper host or `~/` wildcard.
-pub fn extract_file_stem(path: &str) -> String {
-    let path = strip_hostname(path);
-
-    path.rsplit_once('/')
-        .map(|(prefix, name)| {
-            // trim query strings and fragments
-            let name = name.split_once('?').map(|(name, _)| name).unwrap_or(name);
-            let name = name.split_once('#').map(|(name, _)| name).unwrap_or(name);
-
-            // then, trim all the suffixes as often as they occurr
-            let name = trim_all_end_matches(name, FILE_SUFFIX_PATTERNS);
-
-            format!("{prefix}/{name}")
-        })
-        .unwrap_or(path.to_owned())
-}
-
-const FILE_SUFFIX_PATTERNS: &[&str] = &[
-    ".min", ".js", ".map", ".cjs", ".mjs", ".ts", ".d", ".jsx", ".tsx",
-];
-
-/// Trims the different `patterns` from the end of the `input` string as often as possible.
-pub fn trim_all_end_matches<'a>(mut input: &'a str, patterns: &[&str]) -> &'a str {
-    loop {
-        let mut trimmed = input;
-        for pattern in patterns {
-            trimmed = trimmed.trim_end_matches(pattern);
-        }
-        if trimmed == input {
-            return trimmed;
-        }
-        input = trimmed;
-    }
 }
 
 /// Transforms a full absolute url into 2 or 4 generalized options.
@@ -384,6 +352,27 @@ mod tests {
     }
 
     #[test]
+    fn test_lookup_path() {
+        assert_eq!(
+            lookup_path("https://example.com/assets/bundle.min.js?foo=1#wat"),
+            "/assets/bundle.min.js"
+        );
+        assert_eq!(lookup_path("~/assets/bundle.js#wat"), "/assets/bundle.js");
+        assert_eq!(
+            lookup_path("app:///_next/server/pages/_error.js"),
+            "/_next/server/pages/_error.js"
+        );
+        assert_eq!(
+            lookup_path("https://example.com/app.js?r=https://cdn.example.com/vendor.js"),
+            "/app.js"
+        );
+        assert_eq!(
+            lookup_path("https://例子.中国/路径/文件.js?v=✨"),
+            "/路径/文件.js"
+        );
+    }
+
+    #[test]
     fn test_get_release_file_candidate_urls() {
         let url = "https://example.com/assets/bundle.min.js";
         let expected = &[
@@ -428,40 +417,6 @@ mod tests {
         ];
         let actual: Vec<_> = get_release_file_candidate_urls(url).collect();
         assert_eq!(&actual, expected);
-    }
-
-    #[test]
-    fn test_extract_file_stem() {
-        let url = "https://example.com/bundle.js";
-        assert_eq!(extract_file_stem(url), "/bundle");
-
-        let url = "https://example.com/bundle.min.js";
-        assert_eq!(extract_file_stem(url), "/bundle");
-
-        let url = "https://example.com/assets/bundle.js";
-        assert_eq!(extract_file_stem(url), "/assets/bundle");
-
-        let url = "https://example.com/assets/bundle.min.js";
-        assert_eq!(extract_file_stem(url), "/assets/bundle");
-
-        let url = "https://example.com/assets/bundle.min.js?foo=1&bar=baz";
-        assert_eq!(extract_file_stem(url), "/assets/bundle");
-
-        let url = "https://example.com/assets/bundle.min.js#wat";
-        assert_eq!(extract_file_stem(url), "/assets/bundle");
-
-        let url = "https://example.com/assets/bundle.min.js?foo=1&bar=baz#wat";
-        assert_eq!(extract_file_stem(url), "/assets/bundle");
-
-        // app:// urls
-        assert_eq!(
-            extract_file_stem("app:///_next/server/pages/_error.js"),
-            "/_next/server/pages/_error"
-        );
-        assert_eq!(
-            extract_file_stem("app:///polyfills.e9f8f1606b76a9c9.js"),
-            "/polyfills.e9f8f1606b76a9c9"
-        );
     }
 
     #[test]

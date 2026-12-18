@@ -100,13 +100,13 @@ impl SentryLookupApi {
     }
 
     /// Look up a list of bundles or individual artifact files covering the
-    /// `debug_ids` and `file_stems` (using the `release` + `dist`).
-    #[tracing::instrument(skip(self, debug_ids, file_stems))]
+    /// `debug_ids` and `abs_paths` (using the `release` + `dist`).
+    #[tracing::instrument(skip(self, debug_ids, abs_paths))]
     pub async fn lookup_js_artifacts(
         &self,
         source: Arc<SentrySourceConfig>,
         debug_ids: BTreeSet<DebugId>,
-        file_stems: BTreeSet<String>,
+        abs_paths: BTreeSet<String>,
         release: Option<&str>,
         dist: Option<&str>,
     ) -> CacheContents<Vec<JsLookupResult>> {
@@ -118,8 +118,8 @@ impl SentryLookupApi {
                 query.append_pair("release", release);
 
                 // A `url` is only valid in combination with a `release`.
-                for file_stem in file_stems {
-                    query.append_pair("url", &file_stem);
+                for abs_path in abs_paths {
+                    query.append_pair("url", &abs_path);
                 }
             }
             if let Some(dist) = dist {
