@@ -1484,4 +1484,57 @@ mod tests {
         assert_eq!(downloaded, b"hello world");
         assert_eq!(server.accesses(), 1);
     }
+
+    #[tokio::test]
+    async fn test_restricted_ip_redirect() {
+        let service = DownloadService::new(&Config::default(), tokio::runtime::Handle::current());
+
+        let ipv4_source = HttpSourceConfig {
+            id: SourceId::new("redirect-source"),
+            url: "https://redirectmeto.com/http://127.0.0.1:1/tri/"
+                .parse()
+                .unwrap(),
+            headers: Default::default(),
+            files: Default::default(),
+            accept_invalid_certs: false,
+        };
+
+        let ipv4_file =
+            HttpRemoteFile::new(Arc::new(ipv4_source), SourceLocation::new("test_file"));
+
+        match service.download(ipv4_file.into()).await {
+            Ok(_) => panic!(),
+            Err(e) => {
+                assert_eq!(
+                    e,
+                    CacheError::DownloadError("destination is restricted".to_owned())
+                );
+            }
+        }
+
+        let ipv6_source = HttpSourceConfig {
+            id: SourceId::new("redirect-source"),
+            // Example IPV6 address from Wikipedia. Our filter blanket blocks all V6 addresses,
+            // so this should work for any random address.
+            url: "https://redirectmeto.com/http://[2001:0db8:85a3:0000:0000:8a2e:0370:7334]:1/tri/"
+                .parse()
+                .unwrap(),
+            headers: Default::default(),
+            files: Default::default(),
+            accept_invalid_certs: false,
+        };
+
+        let ipv6_file =
+            HttpRemoteFile::new(Arc::new(ipv6_source), SourceLocation::new("test_file"));
+
+        match service.download(ipv6_file.into()).await {
+            Ok(_) => panic!(),
+            Err(e) => {
+                assert_eq!(
+                    e,
+                    CacheError::DownloadError("destination is restricted".to_owned())
+                );
+            }
+        }
+    }
 }
