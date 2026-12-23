@@ -7,13 +7,13 @@ use std::time::Instant;
 use anyhow::Result;
 use async_trait::async_trait;
 use jiff::Timestamp;
-use minidump::system_info::Os;
+use minidump::system_info::{Cpu, Os};
 use minidump::{MinidumpContext, MinidumpModuleList, MinidumpSystemInfo};
 use minidump::{MinidumpModule, Module};
 use minidump_processor::ProcessState;
 use minidump_unwind::{
     FileError, FileKind, FillSymbolError, FrameSymbolizer, FrameTrust, FrameWalker, StackFrame,
-    SymbolProvider,
+    SymbolFile, SymbolProvider,
 };
 use sentry::types::DebugId;
 use sentry::{Hub, SentryFutureExt};
@@ -151,6 +151,88 @@ enum LazyCfiCache {
     Fetching(Arc<Notify>),
 }
 
+/// A [`FrameWalker`] that records the CFA and return address computed from CFI.
+struct RecordingWalker<'a> {
+    inner: &'a mut (dyn FrameWalker + Send),
+    cfa: Option<u64>,
+    ra: Option<u64>,
+}
+
+impl FrameWalker for RecordingWalker<'_> {
+    fn get_instruction(&self) -> u64 {
+        self.inner.get_instruction()
+    }
+
+    fn has_grand_callee(&self) -> bool {
+        self.inner.has_grand_callee()
+    }
+
+    fn get_grand_callee_parameter_size(&self) -> u32 {
+        self.inner.get_grand_callee_parameter_size()
+    }
+
+    fn get_register_at_address(&self, address: u64) -> Option<u64> {
+        self.inner.get_register_at_address(address)
+    }
+
+    fn get_callee_register(&self, name: &str) -> Option<u64> {
+        self.inner.get_callee_register(name)
+    }
+
+    fn set_caller_register(&mut self, name: &str, val: u64) -> Option<()> {
+        self.inner.set_caller_register(name, val)
+    }
+
+    fn clear_caller_register(&mut self, name: &str) {
+        self.inner.clear_caller_register(name)
+    }
+
+    fn set_cfa(&mut self, val: u64) -> Option<()> {
+        self.cfa = Some(val);
+        self.inner.set_cfa(val)
+    }
+
+    fn set_ra(&mut self, val: u64) -> Option<()> {
+        self.ra = Some(val);
+        self.inner.set_ra(val)
+    }
+
+    fn set_cfi_rules_start_address(&mut self, addr: Option<u64>) {
+        self.inner.set_cfi_rules_start_address(addr)
+    }
+}
+
+/// Unwinds one frame using CFI, rejecting ARM64 results that do not leave the current frame.
+///
+/// Compact unwind info without an opcode for a function yields the rule `.cfa: sp .ra: x30`. If
+/// the context was captured right after a call returned, or by a function that stores `lr` as `pc`
+/// (such as Crashpad's `CaptureContext`), `pc` equals `lr` and this rule computes the frame it
+/// started from. `rust-minidump` ends the stack trace at such a frame. Returning `None` instead
+/// makes it fall back to the frame pointer.
+fn walk_frame_with_cfi(
+    symbol_file: &SymbolFile,
+    cpu: Cpu,
+    module: &(dyn Module + Sync),
+    walker: &mut (dyn FrameWalker + Send),
+) -> Option<()> {
+    if cpu != Cpu::Arm64 {
+        return symbol_file.walk_frame(module, walker);
+    }
+
+    let callee_sp = walker.get_callee_register("sp");
+    let callee_pc = walker.get_callee_register("pc");
+
+    let mut walker = RecordingWalker {
+        inner: walker,
+        cfa: None,
+        ra: None,
+    };
+    symbol_file.walk_frame(module, &mut walker)?;
+
+    let is_same_frame = walker.cfa == callee_sp && walker.ra == callee_pc;
+    (!is_same_frame).then_some(())
+}
+
 /// A [`SymbolProvider`] that uses a [`CfiCacheActor`] to fetch
 /// CFI for stackwalking.
 ///
@@ -162,6 +244,8 @@ struct SymbolicatorSymbolProvider {
     sources: Arc<[SourceConfig]>,
     /// The object type of the minidump to stackwalk.
     object_type: ObjectType,
+    /// The CPU architecture of the minidump to stackwalk.
+    cpu: Cpu,
     /// The actor used for fetching CFI.
     cficache_actor: CfiCacheActor,
     /// The actor used for fetching symcaches.
@@ -391,7 +475,8 @@ impl SymbolProvider for SymbolicatorSymbolProvider {
         walker: &mut (dyn FrameWalker + Send),
     ) -> Option<()> {
         let cfi_module = self.load_cfi_module(module).await;
-        cfi_module.cache.clone().ok()??.0.walk_frame(module, walker)
+        let cfi_item = cfi_module.cache.as_ref().ok()?.as_ref()?;
+        walk_frame_with_cfi(&cfi_item.0, self.cpu, module, walker)
     }
 
     async fn get_file_path(
@@ -461,6 +546,7 @@ async fn stackwalk(
         scope,
         sources,
         object_type: ty,
+        cpu: system_info.cpu,
         cficache_actor: cficaches,
         symcache_actor: symcaches,
         first_module_debug_id,
@@ -777,10 +863,131 @@ fn typed_register(cpu_family: CpuFamily, name: &str) -> Option<Register> {
 
 #[cfg(test)]
 mod tests {
-    use minidump::MinidumpRawContext;
-    use minidump::format::CONTEXT_AMD64;
+    use minidump::format::{CONTEXT_AMD64, CONTEXT_ARM64};
+    use minidump::{MinidumpMemory, MinidumpRawContext, UnifiedMemory};
+    use minidump_unwind::CallStack;
 
     use super::*;
+
+    struct CfiSymbolProvider(SymbolFile);
+
+    #[async_trait]
+    impl SymbolProvider for CfiSymbolProvider {
+        async fn fill_symbol(
+            &self,
+            _module: &(dyn Module + Sync),
+            _frame: &mut (dyn FrameSymbolizer + Send),
+        ) -> Result<(), FillSymbolError> {
+            Err(FillSymbolError {})
+        }
+
+        async fn walk_frame(
+            &self,
+            module: &(dyn Module + Sync),
+            walker: &mut (dyn FrameWalker + Send),
+        ) -> Option<()> {
+            walk_frame_with_cfi(&self.0, Cpu::Arm64, module, walker)
+        }
+
+        async fn get_file_path(
+            &self,
+            _module: &(dyn Module + Sync),
+            _kind: FileKind,
+        ) -> Result<PathBuf, FileError> {
+            Err(FileError::NotFound)
+        }
+    }
+
+    /// Walks an ARM64 stack with two frame records, starting in a function whose CFI rule is
+    /// `.cfa: sp .ra: x30`.
+    async fn walk_arm64_stack(pc: u64, lr: u64) -> Vec<(FrameTrust, u64)> {
+        const STACK_BASE: u64 = 0x8000_0000;
+
+        // Frame records are pairs of the caller's frame pointer and the return address.
+        let stack: Vec<u8> = [0, 0, STACK_BASE + 0x20, 0x4000_3050, 0, 0x4000_4050, 0, 0]
+            .into_iter()
+            .flat_map(u64::to_le_bytes)
+            .collect();
+        let memory = MinidumpMemory {
+            desc: Default::default(),
+            base_address: STACK_BASE,
+            size: stack.len() as u64,
+            bytes: &stack,
+            endian: scroll::LE,
+        };
+
+        let mut context = CONTEXT_ARM64 {
+            pc,
+            sp: STACK_BASE,
+            ..Default::default()
+        };
+        context.iregs[29] = STACK_BASE + 0x10;
+        context.iregs[30] = lr;
+        let context = MinidumpContext::from_raw(MinidumpRawContext::Arm64(context));
+
+        let symbols = b"MODULE mac arm64 000000000000000000000000000000000 module\n\
+            STACK CFI INIT 2000 100 .cfa: sp .ra: x30\n";
+        let provider = CfiSymbolProvider(SymbolFile::from_bytes(symbols).unwrap());
+        let modules = MinidumpModuleList::from_modules(vec![MinidumpModule::new(
+            0x4000_0000,
+            0x10000,
+            "module",
+        )]);
+        let system_info = minidump_unwind::SystemInfo {
+            os: Os::MacOs,
+            os_version: None,
+            os_build: None,
+            cpu: Cpu::Arm64,
+            cpu_info: None,
+            cpu_microcode_version: None,
+            cpu_count: 1,
+        };
+
+        let mut call_stack = CallStack::with_context(context);
+        minidump_unwind::walk_stack(
+            0,
+            (),
+            &mut call_stack,
+            Some(UnifiedMemory::Memory(&memory)),
+            &modules,
+            &system_info,
+            &provider,
+        )
+        .await;
+
+        call_stack
+            .frames
+            .iter()
+            .map(|frame| (frame.trust, frame.resume_address))
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn test_arm64_cfi_same_frame_uses_frame_pointer() {
+        let frames = walk_arm64_stack(0x4000_2050, 0x4000_2050).await;
+
+        assert_eq!(
+            frames,
+            [
+                (FrameTrust::Context, 0x4000_2050),
+                (FrameTrust::FramePointer, 0x4000_3050),
+                (FrameTrust::FramePointer, 0x4000_4050),
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn test_arm64_cfi_leaf_uses_link_register() {
+        let frames = walk_arm64_stack(0x4000_2050, 0x4000_5050).await;
+
+        assert_eq!(
+            frames[..2],
+            [
+                (FrameTrust::Context, 0x4000_2050),
+                (FrameTrust::CallFrameInfo, 0x4000_5050),
+            ]
+        );
+    }
 
     fn frame(trust: FrameTrust, rsp: u64) -> StackFrame {
         let context = MinidumpContext::from_raw(MinidumpRawContext::Amd64(CONTEXT_AMD64 {
