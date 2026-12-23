@@ -1,5 +1,14 @@
 # Changelog
 
+## 26.12.2
+
+### Internal Changes 🔧
+
+#### Deps
+
+- Bump getsentry/craft from 3.17.0 to 3.21.0 by @Dav1dde with @dependabot in [#2280](https://github.com/getsentry/symbolicator/pull/2280)
+- Bump taiki-e/install-action from 2.91.0 to 2.91.4 by @dependabot in [#2281](https://github.com/getsentry/symbolicator/pull/2281)
+
 ## 26.12.1
 
 ### Features
