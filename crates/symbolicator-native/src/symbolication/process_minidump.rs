@@ -31,9 +31,10 @@ use crate::caches::cficaches::{CfiCacheActor, CfiModuleInfo, FetchCfiCache, Fetc
 use crate::caches::derived::DerivedCache;
 use crate::caches::symcaches::{FetchSymCache, OwnedSymCache, SymCacheActor};
 use crate::interface::{
-    CompleteObjectInfo, CompletedSymbolicationResponse, ProcessMinidump, RawFrame, RawStacktrace,
-    Registers, RewriteRules, SymbolicateStacktraces, SystemInfo,
+    AttachmentFile, CompleteObjectInfo, CompletedSymbolicationResponse, ProcessMinidump, RawFrame,
+    RawStacktrace, Registers, RewriteRules, SymbolicateStacktraces, SystemInfo,
 };
+use crate::memory::MemoryAccess;
 use crate::metrics::StacktraceOrigin;
 
 use super::minidump_stacktraces::parse_stacktraces_from_minidump;
@@ -609,6 +610,27 @@ impl SymbolicationActor {
         state.merge_into(&mut response);
 
         Ok(response)
+    }
+
+    /// Reads up to `max_size` bytes of raw memory starting at `addr` from the given minidump.
+    ///
+    /// Returns `Ok(None)` if the start of the range was not in the minidump.
+    pub async fn get_minidump_memory(
+        &self,
+        scope: &Scope,
+        minidump_file: AttachmentFile,
+        cache_minidump: bool,
+        addr: u64,
+        max_size: usize,
+    ) -> Result<Option<Vec<u8>>> {
+        let bv = self
+            .get_attachment(scope, minidump_file, cache_minidump)
+            .await?;
+        let minidump = Minidump::read(bv)?;
+
+        Ok(minidump
+            .get_memory_up_to(addr, max_size)
+            .map(<[u8]>::to_vec))
     }
 
     #[tracing::instrument(skip_all)]

@@ -5163,6 +5163,7 @@ dependencies = [
  "clap",
  "console 0.16.1",
  "futures",
+ "hex",
  "hostname",
  "humantime",
  "insta",
