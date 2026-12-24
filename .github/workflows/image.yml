@@ -91,7 +91,7 @@ jobs:
           mv "target/${RUST_TARGET}/release/symbolicator" ./symbolicator
 
       - name: Upload Binary
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: symbolicator-binary-${{ matrix.arch }}
           path: ./symbolicator
@@ -110,7 +110,7 @@ jobs:
           mv "${SOURCE_BUNDLE}" /tmp/debug-info/symbolicator-${{ matrix.arch }}.src.zip
 
       - name: Upload Debug Info
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: symbolicator-debug@${{ matrix.arch }}
           path: /tmp/debug-info/*
@@ -236,7 +236,7 @@ jobs:
           outputs: type=docker,dest=/tmp/symbolicator-amd64.tar
 
       - name: Upload amd64 Image to GitHub Artifacts
-        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: symbolicator-self-hosted-amd64
           path: /tmp/symbolicator-amd64.tar
