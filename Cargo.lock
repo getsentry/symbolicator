@@ -804,15 +804,15 @@ dependencies = [
 
 [[package]]
 name = "breakpad-symbols"
-version = "0.27.0"
-source = "git+https://github.com/getsentry/rust-minidump?tag=0.27.1-sentry#ed54eb68e9461f08c7b12d7b6ab4d7ba4b2d4575"
+version = "0.28.1"
+source = "git+https://github.com/rust-minidump/rust-minidump?rev=8dd35be76c45025a4f2d4c91bfe8664609a3d05b#8dd35be76c45025a4f2d4c91bfe8664609a3d05b"
 dependencies = [
  "async-trait",
  "cachemap2",
  "circular",
  "debugid",
  "futures-util",
- "minidump-common 0.27.0",
+ "minidump-common 0.28.1",
  "nom",
  "range-map",
  "thiserror 2.0.17",
@@ -2858,13 +2858,13 @@ dependencies = [
 
 [[package]]
 name = "minidump"
-version = "0.27.0"
-source = "git+https://github.com/getsentry/rust-minidump?tag=0.27.1-sentry#ed54eb68e9461f08c7b12d7b6ab4d7ba4b2d4575"
+version = "0.28.1"
+source = "git+https://github.com/rust-minidump/rust-minidump?rev=8dd35be76c45025a4f2d4c91bfe8664609a3d05b#8dd35be76c45025a4f2d4c91bfe8664609a3d05b"
 dependencies = [
  "debugid",
  "encoding_rs",
  "memmap2",
- "minidump-common 0.27.0",
+ "minidump-common 0.28.1",
  "num-traits",
  "procfs-core",
  "prost",
@@ -2884,7 +2884,7 @@ checksum = "2e16d10087ae9e375bad7a40e8ef5504bc08e808ccc6019067ff9de42a84570f"
 dependencies = [
  "bitflags",
  "debugid",
- "num-derive 0.4.2",
+ "num-derive",
  "num-traits",
  "range-map",
  "scroll 0.12.0",
@@ -2893,12 +2893,12 @@ dependencies = [
 
 [[package]]
 name = "minidump-common"
-version = "0.27.0"
-source = "git+https://github.com/getsentry/rust-minidump?tag=0.27.1-sentry#ed54eb68e9461f08c7b12d7b6ab4d7ba4b2d4575"
+version = "0.28.1"
+source = "git+https://github.com/rust-minidump/rust-minidump?rev=8dd35be76c45025a4f2d4c91bfe8664609a3d05b#8dd35be76c45025a4f2d4c91bfe8664609a3d05b"
 dependencies = [
  "bitflags",
  "debugid",
- "num-derive 0.5.1",
+ "num-derive",
  "num-traits",
  "range-map",
  "scroll 0.13.0",
@@ -2907,15 +2907,15 @@ dependencies = [
 
 [[package]]
 name = "minidump-processor"
-version = "0.27.0"
-source = "git+https://github.com/getsentry/rust-minidump?tag=0.27.1-sentry#ed54eb68e9461f08c7b12d7b6ab4d7ba4b2d4575"
+version = "0.28.1"
+source = "git+https://github.com/rust-minidump/rust-minidump?rev=8dd35be76c45025a4f2d4c91bfe8664609a3d05b#8dd35be76c45025a4f2d4c91bfe8664609a3d05b"
 dependencies = [
  "async-trait",
  "breakpad-symbols",
  "debugid",
  "futures-util",
  "minidump",
- "minidump-common 0.27.0",
+ "minidump-common 0.28.1",
  "minidump-unwind",
  "scroll 0.13.0",
  "serde",
@@ -2927,13 +2927,13 @@ dependencies = [
 
 [[package]]
 name = "minidump-unwind"
-version = "0.27.0"
-source = "git+https://github.com/getsentry/rust-minidump?tag=0.27.1-sentry#ed54eb68e9461f08c7b12d7b6ab4d7ba4b2d4575"
+version = "0.28.1"
+source = "git+https://github.com/rust-minidump/rust-minidump?rev=8dd35be76c45025a4f2d4c91bfe8664609a3d05b#8dd35be76c45025a4f2d4c91bfe8664609a3d05b"
 dependencies = [
  "async-trait",
  "breakpad-symbols",
  "minidump",
- "minidump-common 0.27.0",
+ "minidump-common 0.28.1",
  "scroll 0.13.0",
  "tracing",
 ]
@@ -3182,17 +3182,6 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
-]
-
-[[package]]
-name = "num-derive"
-version = "0.5.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e4e98dc3b890f6c23a0f9d3d491a2823d0dea0fa656302a13dd225fa924112a8"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 3.0.3",
 ]
 
 [[package]]
