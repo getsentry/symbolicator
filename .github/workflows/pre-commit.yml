@@ -28,7 +28,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # `prek run --last-commit` diffs HEAD against its first parent.
+          # On PRs, HEAD is a merge commit and HEAD^1 is the base branch, so 2 covers the whole PR.
           fetch-depth: 2
 
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
@@ -50,6 +50,5 @@ jobs:
       - name: Install prek
         run: .venv/bin/prek prepare-hooks
 
-      # On pull requests, HEAD is the merge commit, so this covers every changed file.
       - name: Run prek
         run: .venv/bin/prek run --last-commit
