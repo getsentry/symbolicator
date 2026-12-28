@@ -43,11 +43,6 @@ cpp_demangle = { git = "https://github.com/getsentry/cpp_demangle", branch = "se
 # This patch returns a parse error instead of panicking on `LF_VFTABLE` records with a malformed name list length (SYMBOLICATOR-65)
 pdb2 = { git = "https://github.com/getsentry/pdb2", rev = "47b1880d8046f4bdb7c84f4b6c3a673fcf642601" }
 
-# Temporary patch until https://github.com/rust-minidump/rust-minidump/pull/1198 is resolved
-minidump = { git = "https://github.com/getsentry/rust-minidump", tag = "0.27.1-sentry" }
-minidump-processor = { git = "https://github.com/getsentry/rust-minidump", tag = "0.27.1-sentry" }
-minidump-unwind = { git = "https://github.com/getsentry/rust-minidump", tag = "0.27.1-sentry" }
-
 # All the swc-related crates to patch to get our memory bounding in.
 swc_ecma_visit = { git = "https://github.com/getsentry/swc", rev = "2a26d98fce614a20c7cc9b5373b61355b70ffa1d" }
 swc_common = { git = "https://github.com/getsentry/swc", rev = "2a26d98fce614a20c7cc9b5373b61355b70ffa1d" }
@@ -108,9 +103,10 @@ jsonwebtoken = "9.1.0"
 metrics = "0.24.3"
 metrics-exporter-dogstatsd = "0.9.6"
 metrics-util = "0.20.1"
-minidump = "0.27.0"
-minidump-processor = "0.27.0"
-minidump-unwind = "0.27.0"
+# Temporary until rust-minidump#1198 is released, equals 0.28.1 + ARM CFI patch
+minidump = { git = "https://github.com/rust-minidump/rust-minidump", rev = "8dd35be76c45025a4f2d4c91bfe8664609a3d05b" }
+minidump-processor = { git = "https://github.com/rust-minidump/rust-minidump", rev = "8dd35be76c45025a4f2d4c91bfe8664609a3d05b" }
+minidump-unwind = { git = "https://github.com/rust-minidump/rust-minidump", rev = "8dd35be76c45025a4f2d4c91bfe8664609a3d05b" }
 moka = { version = "0.12.16", features = ["future", "sync"] }
 pin-project-lite = "0.2.17"
 prettytable-rs = "0.10.0"
