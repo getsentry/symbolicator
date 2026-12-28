@@ -240,7 +240,7 @@ async fn symbolicate_js_frame(
             // https://github.com/dart-lang/sdk/blob/fab753ea277c96c7699920852dabf977a7065fa5/pkg/compiler/lib/src/js_backend/namer.dart#L1845-L1866
             // ref: https://github.com/getsentry/symbolic/issues/791
             if name.starts_with("$async$") {
-                token.name().map_or_else(|| scope_name, |n| n.to_owned())
+                token.name().map_or(scope_name, |n| n.to_owned())
             } else {
                 scope_name
             }
