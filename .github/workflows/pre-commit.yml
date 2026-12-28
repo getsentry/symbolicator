@@ -22,17 +22,14 @@ jobs:
   pre-commit:
     name: pre-commit
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Get changed files
-        id: changes
-        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         with:
-          list-files: json
-          filters: |
-            all:
-              - added|modified: '**/*'
+          persist-credentials: false
+          # `prek run --last-commit` diffs HEAD against its first parent.
+          fetch-depth: 2
 
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
@@ -53,7 +50,6 @@ jobs:
       - name: Install prek
         run: .venv/bin/prek prepare-hooks
 
+      # On pull requests, HEAD is the merge commit, so this covers every changed file.
       - name: Run prek
-        run: |
-          jq '.[]' --raw-output <<< '${{steps.changes.outputs.all_files}}' |
-            xargs .venv/bin/prek run --files
+        run: .venv/bin/prek run --last-commit
