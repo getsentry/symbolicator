@@ -52,3 +52,6 @@ jobs:
 
       - name: Run prek
         run: .venv/bin/prek run --last-commit
+
+      - name: Test workflow scripts
+        run: node --test .github/workflows/scripts/*.test.ts
