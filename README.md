@@ -67,6 +67,8 @@ will allow editor assist during coding.
 The root of the repository contains a `Makefile` with useful commands for
 development:
 
+- `make setup`: Creates the Python virtualenv and installs the git hooks. This
+  needs [uv](https://docs.astral.sh/uv/) (`brew bundle` installs it).
 - `make check`: Runs code formatting checks and linters. This is useful before
   opening a pull request.
 - `make test`: Runs unit tests, integration tests and Python package tests (see
