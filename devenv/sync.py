@@ -24,7 +24,7 @@ def main(context: dict[str, str]) -> int:
     if not shutil.which("uv"):
         raise SystemExit("uv not on PATH. Did you run `direnv allow`?")
 
-    proc.run(("uv", "sync", "--frozen", "--quiet", "--active"))
+    proc.run(("uv", "sync", "--locked", "--quiet", "--active"))
 
     print("installing prek hooks ...")
     proc.run((f"{reporoot}/.venv/bin/prek", "install", "--prepare-hooks", "-f"))
