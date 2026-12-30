@@ -36,11 +36,23 @@ jobs:
   weekly-audit:
     name: Audit
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      # FIXME: find a maintained alternative to audit-check
-      - uses: actions-rs/audit-check@35b7b53b1e25b55642157ac01b4adceb5b9ebef3 # v1
         with:
-          token: ${{ secrets.GITHUB_TOKEN }}
+          persist-credentials: false
+
+      - name: Install cargo-audit
+        run: cargo install cargo-audit --locked --version 0.23.0
+
+      - name: File issues for new advisories
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const {fileAdvisories} = await import(
+              `${process.env.GITHUB_WORKSPACE}/.github/workflows/scripts/file-advisories.ts`
+            );
+            await fileAdvisories({github, context, core, exec});
