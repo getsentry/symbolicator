@@ -42,8 +42,12 @@ docserver: venv
 .PHONY: doc
 
 venv:
-	devenv sync
+	uv sync --locked
 .PHONY: venv
+
+setup: venv
+	uv run --locked prek install --prepare-hooks -f
+.PHONY: setup
 
 # Style checking
 

@@ -11,7 +11,6 @@ dev = [
     "mkdocs-material>=9.6.17",
     "prek>=0.5.10",
     "pygments>=2.20.0",
-    "sentry-devenv>=1.28.0",
 ]
 
 [tool.uv]

@@ -335,19 +335,6 @@ wheels = [
 ]
 
 [[package]]
-name = "sentry-devenv"
-version = "1.28.0"
-source = { registry = "https://sfw.security.sentry.io/pypi/simple" }
-dependencies = [
-    { name = "sentry-sdk" },
-    { name = "typing-extensions" },
-]
-sdist = { url = "https://sfw.security.sentry.io/pypi/packages/f9/8d/04c8feef94887db606f6ea4e7cc13e632f5148ddeded83ab05d7b353d6d8/sentry_devenv-1.28.0.tar.gz", hash = "sha256:c8543b6d427423618e3a599047ad6c19dce43a4f451cbbe4a97829dab76a995a", size = 48574, upload-time = "2026-02-13T01:34:57.196Z" }
-wheels = [
-    { url = "https://sfw.security.sentry.io/pypi/packages/cf/dd/efcbce305916a9e36f0dd4610007affb4f269b3fd994ae59e97d557eec25/sentry_devenv-1.28.0-py3-none-any.whl", hash = "sha256:304b603c561c4a0a206c7d1346aebf8ec44e6175f44ecce0b9c1a5848fb3f7ca", size = 68491, upload-time = "2026-02-13T01:34:55.714Z" },
-]
-
-[[package]]
 name = "sentry-sdk"
 version = "3.1.0"
 source = { registry = "https://sfw.security.sentry.io/pypi/simple" }
@@ -390,7 +377,6 @@ dev = [
     { name = "mkdocs-material" },
     { name = "prek" },
     { name = "pygments" },
-    { name = "sentry-devenv" },
 ]
 
 [package.metadata]
@@ -402,16 +388,6 @@ dev = [
     { name = "mkdocs-material", specifier = ">=9.6.17" },
     { name = "prek", specifier = ">=0.5.10" },
     { name = "pygments", specifier = ">=2.20.0" },
-    { name = "sentry-devenv", specifier = ">=1.28.0" },
-]
-
-[[package]]
-name = "typing-extensions"
-version = "4.15.0"
-source = { registry = "https://sfw.security.sentry.io/pypi/simple" }
-sdist = { url = "https://sfw.security.sentry.io/pypi/packages/72/94/1a15dd82efb362ac84269196e94cf00f187f7ed21c242792a923cdb1c61f/typing_extensions-4.15.0.tar.gz", hash = "sha256:0cea48d173cc12fa28ecabc3b837ea3cf6f38c6d1136f85cbaaf598984861466", size = 109391, upload-time = "2025-08-25T13:49:26.313Z" }
-wheels = [
-    { url = "https://sfw.security.sentry.io/pypi/packages/18/67/36e9267722cc04a6b9f15c7f3441c2363321a3ea07da7ae0c0707beb2a9c/typing_extensions-4.15.0-py3-none-any.whl", hash = "sha256:f0fa19c6845758ab08074a0cfa8b7aecb71c999ca73d62883bc25cc018c4e548", size = 44614, upload-time = "2025-08-25T13:49:24.86Z" },
 ]
 
 [[package]]
