@@ -146,12 +146,17 @@ jobs:
       - name: Checkout sources
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-
-      - uses: getsentry/action-setup-venv@5a80476d175edf56cb205b08bc58986fa99d1725 # v3.2.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          cache-dependency-path: uv.lock
-          install-cmd: uv sync --frozen --only-dev --active
+          python-version-file: '.python-version'
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.14.0"
+          activate-environment: true
+          cache-dependency-glob: uv.lock
+
+      - run: uv sync --locked --only-dev --active
 
       - name: Build Docs
         run: mkdocs build
