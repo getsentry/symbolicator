@@ -14,6 +14,7 @@ use crate::{
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ToolRequestKind {
     GetMetadata(tools::get_metadata::Request),
+    GetMemoryRange(tools::get_memory_range::Request),
 }
 
 /// A wrapper for Symbolicator tool invocations, containing common data.
@@ -41,6 +42,21 @@ pub async fn invoke_tool(
             minidump_or_report,
             sources,
             storage_id,
+        )
+        .await
+        .map(|v| IntoResponse::into_response(Json(v))),
+        ToolRequestKind::GetMemoryRange(tools::get_memory_range::Request {
+            minidump_or_report,
+            storage_id,
+            address,
+            max_size,
+        }) => tools::get_memory_range::invoke(
+            service,
+            params,
+            minidump_or_report,
+            storage_id,
+            address,
+            max_size,
         )
         .await
         .map(|v| IntoResponse::into_response(Json(v))),

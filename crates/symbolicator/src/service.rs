@@ -396,6 +396,35 @@ impl RequestService {
         })
     }
 
+    /// Reads up to `max_size` bytes of raw memory starting at `addr` from the given minidump.
+    ///
+    /// Returns `Ok(None)` if the requested start is not inside a valid memory range.
+    ///
+    /// Unlike the symbolication requests, this does not go through the request queue, as it
+    /// only downloads (or reads from the cache) and parses the minidump.
+    pub async fn get_minidump_memory(
+        &self,
+        scope: &Scope,
+        minidump_file: AttachmentFile,
+        cache_minidump: bool,
+        addr: u64,
+        max_size: usize,
+        timeout: u64,
+    ) -> Result<Option<Vec<u8>>> {
+        let fut = self.inner.native.get_minidump_memory(
+            scope,
+            minidump_file,
+            cache_minidump,
+            addr,
+            max_size,
+        );
+
+        match tokio::time::timeout(Duration::from_secs(timeout), fut).await {
+            Ok(result) => result,
+            Err(err) => Err(err.into()),
+        }
+    }
+
     /// Polls the status for a started symbolication task.
     ///
     /// If the timeout is set and no result is ready within the given time,
